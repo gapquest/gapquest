@@ -9,6 +9,7 @@ from pathlib import Path
 
 import polars as pl
 
+from .calibration import calibration_report, format_calibration
 from .compare_rankers import CompareConfig, compare_rankers, format_comparison
 from .evaluate import EvalConfig, evaluate, format_report
 from .gaps import GapParams, cell_summary, score_gaps
@@ -88,6 +89,20 @@ def run_compare(args: argparse.Namespace) -> None:
         log.info("wrote %s", out)
 
 
+def run_calibration(args: argparse.Namespace) -> None:
+    region = get_region(args.region)
+    path = Path(args.records or f"data/sample/{region.slug}/records.parquet")
+    records = pl.read_parquet(path)
+    year = args.test_year or int(records["year"].max())
+    report = {"region": region.slug, **calibration_report(records, region.center[0], year)}
+    print(format_calibration(report))
+    if args.out:
+        out = Path(args.out)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps(report, indent=2) + "\n")
+        log.info("wrote %s", out)
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="gapquest-jobs")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -123,6 +138,14 @@ def main(argv: list[str] | None = None) -> None:
     c.add_argument("--k", type=int, default=10, help="quests per person")
     c.add_argument("--out", help="write the report as JSON here")
     c.set_defaults(func=run_compare)
+    k = sub.add_parser("calibration", help="test calibration of p_find on a past year")
+    k.add_argument("--region", default="us-nj")
+    k.add_argument(
+        "--records", help="records parquet (default: data/sample/<region>/records.parquet)"
+    )
+    k.add_argument("--test-year", type=int, help="year to test on (default: latest year)")
+    k.add_argument("--out", help="write the report as JSON here")
+    k.set_defaults(func=run_calibration)
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     args.func(args)

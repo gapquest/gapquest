@@ -101,6 +101,7 @@ Interactive docs at `/docs` when the API is running.
 - [x] Hold-out evaluation of the gap model ([results](docs/gap-scoring.md#hold-out-evaluation-new-jersey-2026))
 - [x] Learned gap model: gradient-boosted trees beat all hand-built scores on the 2026 hold-out (AUC 0.78)
 - [x] Value-of-information scoring module (`ml/src/gapquest_ml/voi.py`)
+- [x] Calibrated `p_find`: probabilities checked against what was found ([results](docs/gap-scoring.md#calibration-of-p_find-new-jersey-2026))
 - [x] Information-gain ranking live in the app, compared with the weighted ranker ([results](docs/gap-scoring.md#information-gain-ranking-vs-weighted-ranking-new-jersey-2026))
 - [ ] Learned ranker (LightGBM + MLflow)
 - [ ] AI helpers: similar-species image embeddings, pgvector matching, species-ID helper

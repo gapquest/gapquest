@@ -144,6 +144,49 @@ downloads at about 10,000 records per year. A pair counts as a hit only if someo
 recorded the species, so "not recorded" mixes "absent" with "missed"; GapQuest's
 "searched, not found" reports are meant to separate the two.
 
+## Calibration of `p_find` (New Jersey, 2026)
+
+Run it with `uv run gapquest-jobs calibration --region us-nj`. Full report:
+[results/calibration-us-nj-2026.json](results/calibration-us-nj-2026.json); code:
+[`calibration.py`](../jobs/src/gapquest_jobs/calibration.py).
+
+**Why.** The information-gain ranker uses `p_find` as a real probability, not just to
+sort quests, so "18%" must mean 18%. Without calibration, the model's 1,000 most
+confident pairs in 2026 were predicted at 20.1% and found at 13.7%.
+
+**How.** A calibration map takes the model's score and returns the rate actually
+seen. It is learned on a year the model did not train on, and two kinds are tested:
+isotonic regression (any increasing step function) and Platt scaling (a logistic
+regression on the log-odds). Both keep the model's order of pairs. All options are
+tested on 2026 (47,983 pairs in revisited cells, base rate 2.33%):
+
+| Option | AUC | Brier | Calibration error (ECE) | Top 1,000: predicted / found |
+| --- | --- | --- | --- | --- |
+| Newest model (2025 labels), no map, as served before | 0.779 | 0.02229 | 0.0056 | 20.1% / 13.7% |
+| Model one year older (2024 labels), no map | 0.761 | 0.02264 | 0.0070 | 20.6% / 10.2% |
+| One year older + isotonic map learned on 2025 | 0.761 | 0.02236 | 0.0067 | 13.4% / 10.9% |
+| One year older + Platt map learned on 2025 | 0.761 | 0.02239 | 0.0066 | 15.9% / 10.2% |
+| **Newest model + isotonic map from the older model's 2025 errors** | 0.778 | **0.02211** | 0.0037 | **13.7% / 12.6%** |
+| Newest model + Platt map from the older model's 2025 errors | **0.779** | 0.02213 | **0.0035** | 15.6% / 13.7% |
+
+**What it shows**
+
+* **Do not give up recent data to calibrate.** Training one year back costs more
+  ranking quality (AUC 0.779 → 0.761) than calibration can repair.
+* **The model's errors repeat from year to year.** A map learned from last year's
+  model's mistakes also corrects this year's model. Calibration error falls by about
+  a third, Brier score improves, and AUC stays the same.
+* **Isotonic is used.** Platt is a straight line on the log-odds scale, so it cannot
+  correct the far upper tail. That tail is where the information-gain ranker picks
+  its quests (`p_find` near 0.25, where a visit is most informative). In the ranker
+  comparison below, the gap between predicted and found on VOI's picks is +3 points
+  with isotonic, +7 with Platt and +7 with no map. Each person's list also teaches
+  the most with isotonic: 0.58 bits, against 0.50 with Platt and 0.57 with no map.
+
+The nightly job therefore trains on the latest year L and learns the map from the
+model trained on L-1, scored on L ([`predict.py`](../jobs/src/gapquest_jobs/predict.py)).
+It needs three years of records; with fewer, `p_find` is not calibrated.
+
 ## Information-gain ranking vs weighted ranking (New Jersey, 2026)
 
 Run it with `uv run gapquest-jobs compare-rankers --region us-nj`. Full report:
@@ -151,21 +194,22 @@ Run it with `uv run gapquest-jobs compare-rankers --region us-nj`. Full report:
 code: [`compare_rankers.py`](../jobs/src/gapquest_jobs/compare_rankers.py).
 
 **Setup.** Build both quest pools from records before 2026, exactly as the nightly
-job would have on 1 January 2026. The learned model is trained on 2025 labels. Place
+job would have on 1 January 2026. The learned model is trained on 2025 labels, and
+the isotonic map from the 2024 model's errors on 2025 calibrates `p_find`. Place
 300 simulated people at the centres of cells that real people revisited in 2026
 (≥ 5 records). Rank each pool for each person and take the top 10. Then check what
 happened in 2026.
 
 | Top 10 per person | Weighted | Information gain (VOI) |
 | --- | --- | --- |
-| Quests in cells people revisited in 2026 | 213 | **641** |
-| Found rate in those cells | **20.7%** | 11.7% |
-| Model's predicted find rate for the same quests | 14.3% | 18.5% |
-| Bits learned per visited quest (actual outcome) | **0.309** | 0.265 |
-| Bits learned per person (whole list) | 0.220 | **0.566** |
-| Expected bits per quest | 0.272 | **0.316** |
+| Quests in cells people revisited in 2026 | 213 | **601** |
+| Found rate in those cells | **20.7%** | 12.8% |
+| Model's predicted find rate for the same quests | 10.3% | 15.7% |
+| Bits learned per visited quest (actual outcome) | **0.318** | 0.288 |
+| Bits learned per person (whole list) | 0.226 | **0.577** |
+| Expected bits per quest | 0.261 | **0.308** |
 | Different species in the list | 6.3 | **10.0** |
-| Mean distance | 4.9 km | **2.9 km** |
+| Mean distance | 4.9 km | **3.2 km** |
 
 "Bits learned" uses the actual 2026 outcome. A find removes all doubt about the
 pair. A miss in a visited cell lowers the belief that the species is there. Both
@@ -173,16 +217,18 @@ are measured against the same learned belief for both rankers.
 
 **What it shows**
 
-* **Each person's list teaches about 2.6× more with VOI** (0.57 vs 0.22 bits). This
+* **Each person's list teaches about 2.5× more with VOI** (0.58 vs 0.23 bits). This
   is mostly because its quests are close by, in places people really go, and do not
   repeat one species.
-* **Each weighted quest that does get visited is found more often** (21% vs 12%), and
+* **Each weighted quest that does get visited is found more often** (21% vs 13%), and
   teaches a little more per visit. A person who mainly wants finds gets more of them
   from the weighted list.
-* **`p_find` is over-confident for the quests VOI picks** (18.5% predicted, 11.7%
-  found). Picking the pairs with the highest predictions also picks the pairs whose
-  predictions are too high. The next step is to calibrate the model on a held-out
-  year.
+* **Calibration narrowed the gap on VOI's picks** from 18.5% predicted / 11.7% found
+  (before) to 15.7% / 12.8%. Some over-confidence remains: picking the pairs with the
+  highest predictions also picks some whose predictions are too high.
+* **The model under-rates the weighted ranker's picks** (10% predicted, 21% found).
+  Those are lightly surveyed cells that got many visits in 2026. The model cannot
+  know how many visits a cell will get next year, and visits drive new records.
 
 **Caveats.** Expected bits favour VOI by design, because VOI maximises them. People
 are placed in revisited cells, which favours nearby quests. Detectability is a fixed
@@ -191,8 +237,8 @@ test with real users.
 
 The app uses VOI by default, and `ranker=weighted` stays available for comparison.
 
-**Next.** Calibrate `p_find`; learn detectability per species; repeat both tests for
-other years and a second region; track runs in MLflow.
+**Next.** Learn detectability per species instead of a fixed 0.5; repeat all three
+tests for other years and a second region; track runs in MLflow.
 
 ## Further evaluation
 
