@@ -61,8 +61,10 @@ Solid lines exist in this first slice; dotted lines are the next milestones.
 
 ## Design choices
 
-* **One region first (New Jersey).** Keeps the pipeline small enough to validate by
-  hand before scaling to more states.
+* **One region first (New Jersey), then a second (Massachusetts).** One region kept
+  the pipeline small enough to validate by hand; the second, run with the same
+  code, checks that the results are not specific to one state. Each region is one
+  `quests.json`; the API picks the region from the person's location.
 * **GBIF as the single source.** It already merges iNaturalist and eBird, with one
   taxonomy (the GBIF backbone) and one licence model.
 * **Explainable ranking before learned ranking.** Every quest carries a `why` field.

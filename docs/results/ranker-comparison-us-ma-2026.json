@@ -1,0 +1,56 @@
+{
+  "region": "us-ma",
+  "test_year": 2026,
+  "k": 10,
+  "radius_km": 25.0,
+  "users": 300,
+  "pool_sizes": {
+    "weighted": 3000,
+    "voi_fixed": 3000,
+    "voi": 3000
+  },
+  "rankers": {
+    "weighted": {
+      "users_with_quests": 300,
+      "quests_in_revisited_cells": 391,
+      "hit_rate": 0.2531969309462916,
+      "mean_p_find": 0.057091056685446916,
+      "realized_bits": 0.2526844817921241,
+      "realized_bits_per_user": 0.3293321079357351,
+      "realized_bits_per_user_fixed_belief": 0.3183746418076658,
+      "predicted_bits": 0.1964379762168755,
+      "unique_species": 6.476666666666667,
+      "share_birds": 0.5716666666666667,
+      "share_plants": 0.2593333333333333,
+      "mean_distance_km": 4.38075
+    },
+    "voi_fixed": {
+      "users_with_quests": 300,
+      "quests_in_revisited_cells": 543,
+      "hit_rate": 0.14548802946593,
+      "mean_p_find": 0.10511596717214483,
+      "realized_bits": 0.32139758865591767,
+      "realized_bits_per_user": 0.5817296354672109,
+      "realized_bits_per_user_fixed_belief": 0.5318657640506123,
+      "predicted_bits": 0.2960009701138437,
+      "unique_species": 9.98,
+      "share_birds": 0.6243333333333334,
+      "share_plants": 0.30866666666666664,
+      "mean_distance_km": 2.985
+    },
+    "voi": {
+      "users_with_quests": 300,
+      "quests_in_revisited_cells": 352,
+      "hit_rate": 0.10227272727272728,
+      "mean_p_find": 0.10151723352480424,
+      "realized_bits": 0.3394416757302218,
+      "realized_bits_per_user": 0.3982782328567936,
+      "realized_bits_per_user_fixed_belief": 0.3128969041444633,
+      "predicted_bits": 0.33538330164016883,
+      "unique_species": 9.966666666666667,
+      "share_birds": 0.49833333333333335,
+      "share_plants": 0.44,
+      "mean_distance_km": 3.5792699999999997
+    }
+  }
+}

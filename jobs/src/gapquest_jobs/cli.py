@@ -86,7 +86,7 @@ def refresh(args: argparse.Namespace) -> None:
     if args.records:
         path = Path(args.records)
         records = pl.read_parquet(path)
-        source = f"file:{path.name}"
+        source = args.source or f"file:{path.name}"
     else:
         records = fetch_region(region, years=args.years, per_year_cap=args.per_year_cap)
         source = "GBIF occurrence search API (includes iNaturalist research-grade and eBird)"
@@ -134,7 +134,8 @@ def refresh(args: argparse.Namespace) -> None:
                 model = None
         if model:
             gaps = predict_p_find(gaps, records, lat0, params, model=model)
-            search = targeted_detectability(load_reports(Path(args.reports)), records, lat0)
+            reports = load_reports(Path(args.reports)).filter(pl.col("region") == region.slug)
+            search = targeted_detectability(reports, records, lat0)
             det_params = DetectParams(targeted_level=search["level"])
             gaps, det_summary = add_detectability(gaps, records, lat0, det_params)
             model_info = (model_info or {}) | {
@@ -147,7 +148,7 @@ def refresh(args: argparse.Namespace) -> None:
         cells = cell_summary(records, gaps, lat0, params.cell_km)
         quests = build_quests(gaps, records, region, limit=args.limit)
 
-        if not args.no_names and not args.records:
+        if not args.no_names and (args.names or not args.records):
             species = quests.select("species_key", "scientific_name").unique()
             names = fetch_vernacular_names(
                 species["species_key"].to_list(),
@@ -248,13 +249,14 @@ def run_calibration(args: argparse.Namespace) -> None:
 def run_export_reports(args: argparse.Namespace) -> None:
     region = get_region(args.region)
     reports = load_reports(Path(args.reports)).filter(pl.col("region") == region.slug)
+    quests_path = args.quests or f"data/sample/{region.slug}/quests.json"
     quests = (
-        pl.read_parquet(Path(args.quests))
-        if args.quests.endswith(".parquet")
-        else (pl.DataFrame(json.loads(Path(args.quests).read_text())["quests"]))
+        pl.read_parquet(Path(quests_path))
+        if quests_path.endswith(".parquet")
+        else (pl.DataFrame(json.loads(Path(quests_path).read_text())["quests"]))
     )
     rows = export_darwin_core(reports, quests, region.center[0])
-    out = Path(args.out)
+    out = Path(args.out or f"data/processed/{region.slug}/search-reports-dwc.csv")
     out.parent.mkdir(parents=True, exist_ok=True)
     rows.write_csv(out)
     absent = int((rows["occurrenceStatus"] == "absent").sum()) if rows.height else 0
@@ -319,6 +321,10 @@ def main(argv: list[str] | None = None) -> None:
     r.add_argument("--limit", type=int, default=3000, help="max quests to keep")
     r.add_argument("--records", help="use a local records parquet instead of GBIF")
     r.add_argument("--no-names", action="store_true", help="skip common-name lookup")
+    r.add_argument("--names", action="store_true", help="look up common names even with --records")
+    r.add_argument(
+        "--source", help="with --records: where the records came from, for the snapshot credit"
+    )
     r.add_argument(
         "--reports",
         default=str(REPORTS_DB),
@@ -370,11 +376,9 @@ def main(argv: list[str] | None = None) -> None:
     x.add_argument("--region", default="us-nj")
     x.add_argument("--reports", default=str(REPORTS_DB))
     x.add_argument(
-        "--quests",
-        default="data/sample/us-nj/quests.json",
-        help="quests file, for scientific names",
+        "--quests", help="quests file, for scientific names (default: data/sample/<region>)"
     )
-    x.add_argument("--out", default="data/processed/us-nj/search-reports-dwc.csv")
+    x.add_argument("--out", help="default: data/processed/<region>/search-reports-dwc.csv")
     x.set_defaults(func=run_export_reports)
     d = sub.add_parser(
         "detectability", parents=[common], help="test per-species detectability on a past year"

@@ -167,7 +167,7 @@ Full write-up with a worked example and evaluation plan: [novelty.md](novelty.md
 
 **Paper plan:** "Recommending Observations by Value of Information: Personalised,
 Detection-Aware Quests for Citizen Science." Offline results (spatial-temporal hold-out
-on New Jersey) first, then a field pilot with one park or university. Venues: *Methods
+and a six-year backtest on New Jersey, repeated on Massachusetts) first, then a field pilot with one park or university. Venues: *Methods
 in Ecology and Evolution*, *Ecological Informatics*, or a KDD / RecSys applied track.
 
 ---
@@ -220,9 +220,16 @@ flowchart TB
   model in 2021–2023). Otherwise quests fall back to the gap score and the API to
   the weighted ranker. This runs with or without `--track`.
 * `gapquest-jobs backtest` repeats all offline tests for every hidden year from
-  2021 to 2026 and counts in how many years each claim held.
+  2021 to 2026 and counts in how many years each claim held. It runs per region;
+  New Jersey and Massachusetts are compared claim by claim in
+  [gap-scoring.md](gap-scoring.md#second-region-massachusetts-20212026).
+* Two regions are live. The nightly workflow refreshes each one (a matrix job),
+  and the API loads every `<region>/quests.json` in its data folder and answers
+  from the region whose box holds the person, or the nearest one
+  (`GET /v1/regions` lists them). Search reports are kept per region.
 * A model that passes is registered as `gapquest-p-find-<region>` with the alias
-  `champion`. It is one scikit-learn estimator (boosted trees plus calibration map),
+  `champion`. It is one scikit-learn estimator (boosted trees plus a centred
+  isotonic calibration map),
   saved with skops and an explicit list of trusted types, not pickle.
 * Each `quests.json` names the model behind it: training year, pair counts,
   calibration, gate result, and the MLflow run and registry version when tracked.
@@ -278,9 +285,9 @@ citing papers) is the measurable proof that the project is used by science.
 
 | When | Product | ML / AI | MLOps |
 |---|---|---|---|
-| Done | Map + list app, quests API | Gap model, learned and calibrated `p_find` model, per-species detectability (relative to class), information-gain ranking (default) with weighted fallback | CI, daily data refresh, hold-out, calibration and ranker comparison reports, MLflow tracking + registry, promotion gate |
+| Done | Map + list app, quests API, second region (Massachusetts), "searched, not found" reports | Gap model, learned and calibrated `p_find` model, per-species detectability (relative to class), information-gain ranking (default) with weighted fallback | CI, daily data refresh, hold-out, calibration and ranker comparison reports, MLflow tracking + registry, promotion gate |
 | Month 2 | Supabase storage, sign-in, favourite taxa | — | Pandera checks, dated snapshots, events table |
 | Month 3 | Camera, iNaturalist upload, "searched, not found" button (built: [search-reports.md](search-reports.md)) | BioCLIP species check | MLflow server, gap-model hold-out evaluation |
 | Month 4 | Impact profile, citation tracker | Habitat covariates, detectability + completion models | Weekly training, promotion gate |
 | Month 5 | Store releases (EAS), pilot partner | Value-of-information ranking live, coordination, bandit, embeddings | Interleaving test, Evidently, Sentry, PostHog |
-| Month 6 | Second region | LambdaRank tuned on information gain | Drift-triggered retraining; results written up for the paper |
+| Month 6 | More regions | LambdaRank tuned on information gain | Drift-triggered retraining; results written up for the paper |

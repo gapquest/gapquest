@@ -42,17 +42,18 @@ Full diagram and design notes: [docs/architecture.md](docs/architecture.md).
 ML/AI, MLOps, the recommendation method and what is new: [docs/system-design.md](docs/system-design.md).
 What is new about the recommender, with a worked example: [docs/novelty.md](docs/novelty.md).
 
-The first region is **New Jersey, USA**.
+Regions: **New Jersey** and **Massachusetts**, USA. The API answers from the
+region the person is in (or the nearest one).
 
 ## Repository layout
 
 ```
 apps/mobile/      Expo + React Native + TypeScript app (iOS, Android, web), MapLibre maps
-services/api/     FastAPI service: GET /v1/quests
+services/api/     FastAPI service: GET /v1/quests, GET /v1/regions, POST /v1/reports
 jobs/             Nightly data job: fetch, grid, gap scores, quests (Python, Polars)
 ml/               Quest ranking (weighted score now, LightGBM later)
 supabase/         Postgres + PostGIS schema for the next milestone
-data/sample/      A committed snapshot of New Jersey quests so everything runs offline
+data/sample/      Committed quest snapshots (one folder per region) so everything runs offline
 docs/             Architecture, gap model, data sources
 ```
 
@@ -61,7 +62,7 @@ docs/             Architecture, gap model, data sources
 You need [uv](https://docs.astral.sh/uv/) and Node 22.
 
 ```bash
-# 1. API, using the committed New Jersey snapshot
+# 1. API, using the committed snapshots (all regions in data/sample/)
 uv sync
 uv run uvicorn gapquest_api.main:app --reload
 # → http://localhost:8000/docs
@@ -77,9 +78,12 @@ npm run web          # browser
 Refresh the data yourself (takes about 15 minutes for one state):
 
 ```bash
-uv run gapquest-jobs refresh --region us-nj
-GAPQUEST_QUESTS_PATH=data/processed/us-nj/quests.json uv run uvicorn gapquest_api.main:app
+uv run gapquest-jobs refresh --region us-nj   # or us-ma
+GAPQUEST_QUESTS_PATH=data/processed uv run uvicorn gapquest_api.main:app
 ```
+
+`GAPQUEST_QUESTS_PATH` takes one `quests.json` (one region) or a folder holding
+`<region>/quests.json` (every region in it).
 
 Track experiments with MLflow (optional):
 
@@ -100,7 +104,10 @@ Returns ranked quests with `distance_km`, `score`, `points`, `gap` (probability 
 species is present and unrecorded), `p_find` (learned chance that a visit records
 it), `info_gain` (expected bits one visit adds) and `why` (`value`, `near`, `taste`
 or `rare`). `ranker` is `voi` (information gain, the default) or `weighted` (the
-original score).
+original score). The region is chosen from `lat`/`lon`: the one whose box holds the
+point, else the nearest.
+
+`GET /v1/regions` lists the regions served.
 
 `POST /v1/reports` records "found it" or "searched, not found" for a quest
 (`quest_id`, `outcome`, `minutes`, optional `lat`/`lon` for the on-site check, and a
@@ -111,7 +118,7 @@ Interactive docs at `/docs` when the API is running.
 
 ## Roadmap
 
-- [x] Gap model, quests and ranked API for one region
+- [x] Gap model, quests and ranked API (New Jersey and Massachusetts)
 - [x] Map + list app on iOS, Android and web
 - [ ] Supabase storage and PostGIS queries
 - [x] "Found it" / "Searched, not found" reports: quests update at once, absences export as Darwin Core ([how it works](docs/search-reports.md))
@@ -124,6 +131,7 @@ Interactive docs at `/docs` when the API is running.
 - [x] MLflow tracking, model registry and a promotion gate for the learned model
 - [x] Detectability per species, relative to its class ([results](docs/gap-scoring.md#detectability-per-species-new-jersey-2026))
 - [x] Backtest over six hidden years, 2021–2026 ([results](docs/gap-scoring.md#backtest-across-years-new-jersey-20212026))
+- [x] Second region, Massachusetts: the same tests, compared claim by claim with New Jersey ([results](docs/gap-scoring.md#second-region-massachusetts-20212026))
 - [ ] Learned ranker (LightGBM + MLflow)
 - [ ] AI helpers: similar-species image embeddings, pgvector matching, species-ID helper
 

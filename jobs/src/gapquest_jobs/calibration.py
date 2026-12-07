@@ -6,13 +6,23 @@ Two reasons: picking the highest predictions also picks the ones that are too hi
 and each year differs a little from the one the model learned from.
 
 Fix: learn a map from the model's score to the observed rate on a year the model
-did not train on. Two standard maps are compared:
+did not train on. Three maps are compared:
 
 * isotonic regression: any increasing step function (flexible, can overfit);
+* centred isotonic: the same fit, but with straight lines joining the centres of
+  its flat steps, so it rises everywhere (served; see below);
 * Platt scaling: a logistic regression on the score's log-odds (smooth, 2 numbers).
 
-Both are increasing, so they keep the model's order of pairs; only the numbers
-change (isotonic may tie close neighbours).
+All are increasing, so they never reverse the model's order of pairs.
+
+Why centred isotonic is served: the plain isotonic map ties neighbours, and its
+top step is the widest because few pairs score that high. Quests come from the
+top, so in Massachusetts 2026 all 3,000 quests got the same `p_find` (0.169) and
+the model no longer told them apart; the top 1,000 test pairs held only 3 to 13
+different values in every year tested. Joining the step centres keeps the
+isotonic level (same calibration error, within 0.001) and the model's full order
+(the same AUC as no map), and its top-1,000 prediction was the closest to what
+was found in both regions.
 
 Result on New Jersey 2026: training a model one year older and calibrating it
 loses more ranking quality than calibration gains. Best is the newest model with
@@ -23,9 +33,10 @@ The experiment (`calibration_report`) tests every option on a hidden year Y:
 
 * `current`: model trained on Y-1, no calibration (what the app served before);
 * `older_raw`: model trained on Y-2, no calibration;
-* `isotonic`, `platt`: model trained on Y-2, map learned on Y-1;
-* `current_isotonic`, `current_platt`: model trained on Y-1, with the map learned
-  from the Y-2 model's errors on Y-1 (assumes the errors repeat year to year).
+* `isotonic`, `centred`, `platt`: model trained on Y-2, map learned on Y-1;
+* `current_isotonic`, `current_centred`, `current_platt`: model trained on Y-1,
+  with the map learned from the Y-2 model's errors on Y-1 (assumes the errors
+  repeat year to year). `current_centred` is what production serves.
 """
 
 from __future__ import annotations
@@ -50,6 +61,14 @@ def _logit(p: np.ndarray) -> np.ndarray:
     return np.log(p / (1 - p))
 
 
+def centred_knots(iso: IsotonicRegression) -> tuple[np.ndarray, np.ndarray]:
+    """One knot per flat step of a fitted isotonic map, at the step's centre."""
+    x, y = np.asarray(iso.X_thresholds_), np.asarray(iso.y_thresholds_)
+    starts = np.flatnonzero(np.r_[True, y[1:] != y[:-1]])
+    ends = np.r_[starts[1:] - 1, len(y) - 1]
+    return (x[starts] + x[ends]) / 2, y[starts]
+
+
 @dataclass
 class Calibrator:
     method: str
@@ -59,13 +78,16 @@ class Calibrator:
         s = np.asarray(scores, dtype=float)
         if self.method == "isotonic":
             return self.model.predict(s)
+        if self.method == "centred":
+            kx, ky = centred_knots(self.model)
+            return np.interp(s, kx, ky)
         return self.model.predict_proba(_logit(s).reshape(-1, 1))[:, 1]
 
 
 def fit_calibrator(scores, labels, method: str = "platt") -> Calibrator:
     s = np.asarray(scores, dtype=float)
     y = np.asarray(labels, dtype=int)
-    if method == "isotonic":
+    if method in ("isotonic", "centred"):
         model = IsotonicRegression(y_min=0.0, y_max=1.0, out_of_bounds="clip").fit(s, y)
     elif method == "platt":
         model = LogisticRegression(C=1e6, max_iter=1000).fit(_logit(s).reshape(-1, 1), y)
@@ -116,6 +138,12 @@ def top_check(p, y, k: int) -> dict:
     return {"k": k, "predicted": float(p[top].mean()), "observed": float(y[top].mean())}
 
 
+def top_distinct(p, k: int) -> int:
+    """How many different values the k highest predictions take (ties hide order)."""
+    p = np.asarray(p, dtype=float)
+    return int(len(np.unique(np.round(np.sort(p)[::-1][:k], 6))))
+
+
 def labelled_pairs(
     records: pl.DataFrame,
     label_year: int,
@@ -158,7 +186,7 @@ def calibration_report(
 
     older_on_cal = _gbm(older, pairs[test_year - 1])
     y_cal = pairs[test_year - 1]["label"].to_numpy()
-    maps = {m: fit_calibrator(older_on_cal, y_cal, m) for m in ("isotonic", "platt")}
+    maps = {m: fit_calibrator(older_on_cal, y_cal, m) for m in ("isotonic", "centred", "platt")}
 
     older_on_test = _gbm(older, pairs[test_year])
     newer_on_test = _gbm(newer, pairs[test_year])
@@ -166,8 +194,10 @@ def calibration_report(
         "current": newer_on_test,
         "older_raw": older_on_test,
         "isotonic": maps["isotonic"].apply(older_on_test),
+        "centred": maps["centred"].apply(older_on_test),
         "platt": maps["platt"].apply(older_on_test),
         "current_isotonic": maps["isotonic"].apply(newer_on_test),
+        "current_centred": maps["centred"].apply(newer_on_test),
         "current_platt": maps["platt"].apply(newer_on_test),
     }
 
@@ -184,6 +214,7 @@ def calibration_report(
                 "ece": ece(p, y),
                 "mean_predicted": float(np.mean(p)),
                 "top": top_check(p, y, top_k),
+                "top_distinct": top_distinct(p, top_k),
                 "reliability": reliability(p, y),
             }
         )
@@ -204,13 +235,14 @@ def format_calibration(report: dict) -> str:
         f"({report['test_pairs']:,} pairs, base rate {report['base_rate']:.2%}); "
         f"maps learned on {report['calibration_year']}",
         f"{'arm':<18}{'AUC':>7}{'Brier':>9}{'logloss':>9}{'ECE':>8}{'mean p':>8}"
-        f"{'top pred':>10}{'top found':>10}",
+        f"{'top pred':>10}{'top found':>10}{'distinct':>9}",
     ]
     for r in report["arms"]:
         lines.append(
             f"{r['arm']:<18}{r['auc']:>7.3f}{r['brier']:>9.5f}{r['log_loss']:>9.4f}"
             f"{r['ece']:>8.4f}{r['mean_predicted']:>8.3f}"
             f"{r['top']['predicted']:>10.3f}{r['top']['observed']:>10.3f}"
+            f"{r.get('top_distinct', 0):>9}"
         )
     p = report["platt"]
     lines.append(
