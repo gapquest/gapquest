@@ -18,6 +18,10 @@ test("formatDistance", () => {
 test("whyLabel explains the top reason", () => {
   assert.equal(whyLabel({ why: "value", gap: 0.734, taxon_group: "Birds" }), "73% chance it's here, unrecorded");
   assert.equal(whyLabel({ why: "near", gap: 0.2, taxon_group: "Birds" }), "Close to you");
+  assert.equal(
+    whyLabel({ why: "value", gap: 0.3, taxon_group: "Birds", p_find: 0.184 }),
+    "18% chance a visit records it; either answer helps",
+  );
 });
 
 test("groupsOf orders by frequency", () => {

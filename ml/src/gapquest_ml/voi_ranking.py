@@ -1,0 +1,96 @@
+"""Rank quests for one person by value of information.
+
+    value(person, quest) = P(person goes) x expected information gain
+
+* P(present) comes from the learned model's `p_find` (see presence_from_find).
+* P(detect) is TYPICAL_DETECT until the per-person detectability model exists.
+* P(person goes) falls with distance and rises for species groups they like.
+* Information gain (voi.py) counts both a find and a search that finds nothing.
+
+Then a diversity pass: each extra quest for a species already in the list has its
+value multiplied by `same_species_decay`, so one species cannot fill the top.
+Every quest keeps a one-word `why` for the app: "value" when its information
+gain is at least 60% of the most a visit can give, else "taste" for a favourite
+group, else "near".
+"""
+
+from __future__ import annotations
+
+import math
+from collections import Counter
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
+from typing import Any
+
+from .ranking import haversine_km
+from .voi import TYPICAL_DETECT, expected_info_gain, presence_from_find
+
+
+@dataclass(frozen=True)
+class VoiWeights:
+    near_km: float = 8.0  # distance at which P(go) falls to 1/e of its base
+    base_go: float = 0.6  # P(go) for a quest at your doorstep
+    taste_boost: float = 1.5  # P(go) multiplier for a favourite species group
+    same_species_decay: float = 0.35
+    p_detect: float = TYPICAL_DETECT
+
+
+def max_info_gain(p_detect: float) -> float:
+    """Largest information gain one visit can give at this detection rate."""
+    return max(expected_info_gain(i / 200, p_detect) for i in range(1, 200))
+
+
+def p_go(distance_km: float, favourite: bool, w: VoiWeights) -> float:
+    p = w.base_go * math.exp(-distance_km / w.near_km)
+    return min(1.0, p * (w.taste_boost if favourite else 1.0))
+
+
+def rank_quests_voi(
+    quests: Iterable[Mapping[str, Any]],
+    lat: float,
+    lon: float,
+    radius_km: float = 25.0,
+    favourite_groups: Iterable[str] = (),
+    weights: VoiWeights | None = None,
+    limit: int = 50,
+) -> list[dict[str, Any]]:
+    """Best `limit` quests within `radius_km` by value of information. Quests need
+    `p_find`. Adds `distance_km`, `p_present`, `info_gain`, `p_go`, `score`, `why`."""
+    w = weights or VoiWeights()
+    favs = set(favourite_groups)
+    best_gain = max_info_gain(w.p_detect)
+    pool: list[dict[str, Any]] = []
+    for q in quests:
+        d = haversine_km(lat, lon, q["lat"], q["lon"])
+        if d > radius_km:
+            continue
+        fav = q.get("taxon_group") in favs
+        p_present = presence_from_find(float(q["p_find"]), w.p_detect)
+        gain = expected_info_gain(p_present, w.p_detect)
+        go = p_go(d, fav, w)
+        why = "value" if gain >= 0.6 * best_gain else "taste" if fav else "near"
+        pool.append(
+            {
+                **q,
+                "distance_km": round(d, 2),
+                "p_present": round(p_present, 4),
+                "info_gain": round(gain, 4),
+                "p_go": round(go, 4),
+                "_value": go * gain,
+                "why": why,
+            }
+        )
+
+    # Greedy diversity: repeated species are worth less each time.
+    picked: list[dict[str, Any]] = []
+    seen: Counter[int] = Counter()
+    while pool and len(picked) < limit:
+        best = max(
+            range(len(pool)),
+            key=lambda i: pool[i]["_value"] * w.same_species_decay ** seen[pool[i]["species_key"]],
+        )
+        q = pool.pop(best)
+        q["score"] = round(q.pop("_value") * w.same_species_decay ** seen[q["species_key"]], 5)
+        seen[q["species_key"]] += 1
+        picked.append(q)
+    return picked

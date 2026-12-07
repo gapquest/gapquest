@@ -82,3 +82,20 @@ def expected_value(
     """Expected bits of new knowledge if this quest is recommended to this person:
     P(they go) x information gained if they go, after others' claims."""
     return _clip(p_complete) * coordinated_info_gain(pi, p_detect, others)
+
+
+# Until the per-person detectability model exists, every visitor is assumed to
+# spot a species that is there half the time.
+TYPICAL_DETECT = 0.5
+
+
+def presence_from_find(p_find: float, p_detect: float = TYPICAL_DETECT, cap: float = 0.95) -> float:
+    """Turn the learned P(recorded | someone looks) into a presence belief.
+
+    P(recorded) = P(present) x P(detect), so P(present) = P(recorded) / P(detect),
+    capped below 1 because the model never sees a confirmed absence.
+    """
+    p_detect = _clip(p_detect)
+    if p_detect <= 0.0:
+        return 0.0
+    return min(cap, _clip(p_find) / p_detect)

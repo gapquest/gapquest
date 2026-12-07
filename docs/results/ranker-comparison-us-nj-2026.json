@@ -1,0 +1,35 @@
+{
+  "region": "us-nj",
+  "test_year": 2026,
+  "k": 10,
+  "radius_km": 25.0,
+  "users": 300,
+  "pool_sizes": {
+    "weighted": 3000,
+    "voi": 3000
+  },
+  "rankers": {
+    "weighted": {
+      "users_with_quests": 300,
+      "quests_in_revisited_cells": 213,
+      "hit_rate": 0.20657276995305165,
+      "mean_p_find": 0.1429998352583928,
+      "realized_bits": 0.3093681806936294,
+      "realized_bits_per_user": 0.21965140829247687,
+      "predicted_bits": 0.2715788594140297,
+      "unique_species": 6.276666666666666,
+      "mean_distance_km": 4.86598
+    },
+    "voi": {
+      "users_with_quests": 300,
+      "quests_in_revisited_cells": 641,
+      "hit_rate": 0.11700468018720749,
+      "mean_p_find": 0.18468972075901885,
+      "realized_bits": 0.2646882186115632,
+      "realized_bits_per_user": 0.5655504937667067,
+      "predicted_bits": 0.3160166328403129,
+      "unique_species": 10.0,
+      "mean_distance_km": 2.8702333333333336
+    }
+  }
+}

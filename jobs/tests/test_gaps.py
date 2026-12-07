@@ -69,3 +69,20 @@ def test_cell_summary_counts(make_records):
     centre = cells.filter((pl.col("cx") == BASE_X) & (pl.col("cy") == BASE_Y))
     assert centre["records"][0] == 1
     assert centre["expected_new_species"][0] > 0.5
+
+
+def test_effort_by_class_ignores_other_groups():
+    """A plant common in the neighbours, absent from a centre cell full of bird
+    records. Counting all records as effort says the plant was ruled out; counting
+    only plant records says nobody looked for it."""
+    rows = []
+    for dx, dy in RING:
+        lat, lon = cell_point(BASE_X + dx, BASE_Y + dy)
+        rows += [(1, lat, lon, "Plants"), (3, lat, lon, "Plants")]
+    lat, lon = cell_point(BASE_X, BASE_Y)
+    rows += [(2, lat, lon, "Aves")] * 80 + [(3, lat, lon, "Plants")]
+    records = pl.DataFrame(rows, schema=["species_key", "lat", "lon", "class_name"], orient="row")
+
+    all_effort = gap_at_centre(score_gaps(records, LAT0, GapParams()), 1)
+    plant_effort = gap_at_centre(score_gaps(records, LAT0, GapParams(effort_group="class_name")), 1)
+    assert plant_effort > 5 * all_effort

@@ -10,9 +10,13 @@ export function formatDistance(km: number): string {
 }
 
 /** One short reason the quest is ranked where it is, for the card subtitle. */
-export function whyLabel(q: Pick<Quest, "why" | "gap" | "taxon_group">): string {
+export function whyLabel(q: Pick<Quest, "why" | "gap" | "taxon_group" | "p_find">): string {
   switch (q.why) {
     case "value":
+      if (q.p_find != null) {
+        // Information-gain ranking: the answer is uncertain, so found or not, the visit teaches.
+        return `${Math.round(q.p_find * 100)}% chance a visit records it; either answer helps`;
+      }
       return `${Math.round(q.gap * 100)}% chance it's here, unrecorded`;
     case "near":
       return "Close to you";

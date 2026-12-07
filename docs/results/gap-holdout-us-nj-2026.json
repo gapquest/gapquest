@@ -1,0 +1,260 @@
+{
+  "region": "us-nj",
+  "records_file": "records.parquet",
+  "holdout_year": 2026,
+  "train_records": 89905,
+  "holdout_records": 10069,
+  "train_years": [
+    2017,
+    2025
+  ],
+  "min_holdout_effort": 5,
+  "seed": 7,
+  "params": {
+    "cell_km": 1.0,
+    "radius_cells": 3,
+    "sigma_cells": 1.5,
+    "prior_alpha": 0.1,
+    "prior_beta": 1.9,
+    "min_cell_effort": 1,
+    "min_species_records": 3,
+    "effort_group": null
+  },
+  "learned_model": {
+    "train_label_year": 2025,
+    "train_pairs": 39530,
+    "train_positives": 1147,
+    "features": [
+      "psi",
+      "detect",
+      "log_effort",
+      "gap",
+      "log_species_records",
+      "log_species_cells",
+      "log_cell_richness",
+      "group_code"
+    ],
+    "gbm_iterations": 120,
+    "feature_importance": [
+      {
+        "feature": "log_species_records",
+        "auc_drop": 0.06300606573322569,
+        "std": 0.0029193843527327633
+      },
+      {
+        "feature": "detect",
+        "auc_drop": 0.06299408079386097,
+        "std": 0.003470643738224339
+      },
+      {
+        "feature": "psi",
+        "auc_drop": 0.031011092581015465,
+        "std": 0.002070174270264708
+      },
+      {
+        "feature": "group_code",
+        "auc_drop": 0.028941370782636124,
+        "std": 0.0025898121508774064
+      },
+      {
+        "feature": "log_cell_richness",
+        "auc_drop": 0.01573194055561593,
+        "std": 0.002114065455878525
+      },
+      {
+        "feature": "log_species_cells",
+        "auc_drop": 0.013763618781218012,
+        "std": 0.00185237197579866
+      },
+      {
+        "feature": "log_effort",
+        "auc_drop": 0.010774372771010943,
+        "std": 0.0021468413676325976
+      },
+      {
+        "feature": "gap",
+        "auc_drop": 0.0012806360602778844,
+        "std": 0.000705077578052595
+      }
+    ]
+  },
+  "revisited": {
+    "pairs": 47983,
+    "cells": 396,
+    "new_records": 1119,
+    "base_rate": 0.023320759435633453,
+    "scores": [
+      {
+        "scorer": "learned_gbm",
+        "auc": 0.7790235853690759,
+        "average_precision": 0.0794293266213243,
+        "precision_at_100": 0.12,
+        "precision_at_500": 0.144,
+        "precision_at_1000": 0.137
+      },
+      {
+        "scorer": "learned_logistic",
+        "auc": 0.7736712945122746,
+        "average_precision": 0.08578251502055347,
+        "precision_at_100": 0.21,
+        "precision_at_500": 0.148,
+        "precision_at_1000": 0.136
+      },
+      {
+        "scorer": "gap_model_by_class",
+        "auc": 0.592890078216937,
+        "average_precision": 0.04018612443916028,
+        "precision_at_100": 0.11,
+        "precision_at_500": 0.07,
+        "precision_at_1000": 0.063
+      },
+      {
+        "scorer": "gap_model",
+        "auc": 0.6158212622015645,
+        "average_precision": 0.05009375441135619,
+        "precision_at_100": 0.21,
+        "precision_at_500": 0.112,
+        "precision_at_1000": 0.099
+      },
+      {
+        "scorer": "neighbours_only",
+        "auc": 0.6631585881501157,
+        "average_precision": 0.06128342598947086,
+        "precision_at_100": 0.19,
+        "precision_at_500": 0.114,
+        "precision_at_1000": 0.105
+      },
+      {
+        "scorer": "common_species",
+        "auc": 0.7532868386334797,
+        "average_precision": 0.06876721178621054,
+        "precision_at_100": 0.12,
+        "precision_at_500": 0.114,
+        "precision_at_1000": 0.13
+      },
+      {
+        "scorer": "least_surveyed",
+        "auc": 0.5960337649970969,
+        "average_precision": 0.03645133863877605,
+        "precision_at_100": 0.15,
+        "precision_at_500": 0.058,
+        "precision_at_1000": 0.046
+      },
+      {
+        "scorer": "random",
+        "auc": 0.5091311317505052,
+        "average_precision": 0.024892017510414307,
+        "precision_at_100": 0.02,
+        "precision_at_500": 0.028,
+        "precision_at_1000": 0.032
+      }
+    ]
+  },
+  "all": {
+    "pairs": 420895,
+    "cells": 5394,
+    "new_records": 1622,
+    "base_rate": 0.0038536927262143765,
+    "scores": [
+      {
+        "scorer": "learned_gbm",
+        "auc": 0.7473127476486272,
+        "average_precision": 0.011037051343064765,
+        "precision_at_100": 0.02,
+        "precision_at_500": 0.024,
+        "precision_at_1000": 0.016
+      },
+      {
+        "scorer": "learned_logistic",
+        "auc": 0.7227385899372063,
+        "average_precision": 0.01278375482189998,
+        "precision_at_100": 0.08,
+        "precision_at_500": 0.048,
+        "precision_at_1000": 0.037
+      },
+      {
+        "scorer": "gap_model_by_class",
+        "auc": 0.6303892000798529,
+        "average_precision": 0.0064244367159665946,
+        "precision_at_100": 0.01,
+        "precision_at_500": 0.012,
+        "precision_at_1000": 0.012
+      },
+      {
+        "scorer": "gap_model",
+        "auc": 0.5129614181882436,
+        "average_precision": 0.004874299112572086,
+        "precision_at_100": 0.01,
+        "precision_at_500": 0.008,
+        "precision_at_1000": 0.009
+      },
+      {
+        "scorer": "neighbours_only",
+        "auc": 0.6477359077505784,
+        "average_precision": 0.008986199173149603,
+        "precision_at_100": 0.03,
+        "precision_at_500": 0.034,
+        "precision_at_1000": 0.024
+      },
+      {
+        "scorer": "common_species",
+        "auc": 0.7062826856985491,
+        "average_precision": 0.008884124803084306,
+        "precision_at_100": 0.01,
+        "precision_at_500": 0.012,
+        "precision_at_1000": 0.014
+      },
+      {
+        "scorer": "least_surveyed",
+        "auc": 0.3421233122792258,
+        "average_precision": 0.002906242550361446,
+        "precision_at_100": 0.03,
+        "precision_at_500": 0.01,
+        "precision_at_1000": 0.007
+      },
+      {
+        "scorer": "random",
+        "auc": 0.5054175229148553,
+        "average_precision": 0.004191514371696636,
+        "precision_at_100": 0.02,
+        "precision_at_500": 0.008,
+        "precision_at_1000": 0.006
+      }
+    ]
+  },
+  "comparisons_revisited": [
+    {
+      "a": "learned_gbm",
+      "b": "common_species",
+      "auc_difference": 0.025736746735596228,
+      "ci95": [
+        0.012611298370303392,
+        0.04123412422194617
+      ],
+      "share_a_better": 1.0,
+      "resamples": 200
+    },
+    {
+      "a": "learned_gbm",
+      "b": "gap_model",
+      "auc_difference": 0.16320232316751138,
+      "ci95": [
+        0.1367714126959808,
+        0.19236236342158064
+      ],
+      "share_a_better": 1.0,
+      "resamples": 200
+    },
+    {
+      "a": "learned_gbm",
+      "b": "learned_logistic",
+      "auc_difference": 0.005352290856801334,
+      "ci95": [
+        -0.006837872297576819,
+        0.01849964756021716
+      ],
+      "share_a_better": 0.765,
+      "resamples": 200
+    }
+  ]
+}

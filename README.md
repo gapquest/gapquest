@@ -83,10 +83,13 @@ GAPQUEST_QUESTS_PATH=data/processed/us-nj/quests.json uv run uvicorn gapquest_ap
 
 ## API
 
-`GET /v1/quests?lat=40.36&lon=-74.67&radius_km=25&limit=50&groups=Birds`
+`GET /v1/quests?lat=40.36&lon=-74.67&radius_km=25&limit=50&groups=Birds&ranker=voi`
 
 Returns ranked quests with `distance_km`, `score`, `points`, `gap` (probability the
-species is present and unrecorded) and `why` (`value`, `near`, `taste` or `rare`).
+species is present and unrecorded), `p_find` (learned chance that a visit records
+it), `info_gain` (expected bits one visit adds) and `why` (`value`, `near`, `taste`
+or `rare`). `ranker` is `voi` (information gain, the default) or `weighted` (the
+original score).
 Interactive docs at `/docs` when the API is running.
 
 ## Roadmap
@@ -95,8 +98,10 @@ Interactive docs at `/docs` when the API is running.
 - [x] Map + list app on iOS, Android and web
 - [ ] Supabase storage and PostGIS queries
 - [ ] Sign-in, favourite taxa, quest completion through iNaturalist
-- [ ] Hold-out evaluation of the gap model
+- [x] Hold-out evaluation of the gap model ([results](docs/gap-scoring.md#hold-out-evaluation-new-jersey-2026))
+- [x] Learned gap model: gradient-boosted trees beat all hand-built scores on the 2026 hold-out (AUC 0.78)
 - [x] Value-of-information scoring module (`ml/src/gapquest_ml/voi.py`)
+- [x] Information-gain ranking live in the app, compared with the weighted ranker ([results](docs/gap-scoring.md#information-gain-ranking-vs-weighted-ranking-new-jersey-2026))
 - [ ] Learned ranker (LightGBM + MLflow)
 - [ ] AI helpers: similar-species image embeddings, pgvector matching, species-ID helper
 

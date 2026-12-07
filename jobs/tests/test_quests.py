@@ -80,3 +80,37 @@ def test_vernacular_names_prefers_english():
 
     client = httpx.Client(transport=httpx.MockTransport(handler))
     assert fetch_vernacular_names([1], client) == {1: "American Robin"}
+
+
+def test_vernacular_names_prefers_gbif_choice_over_vote():
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/vernacularNames"):
+            subspecies = {"vernacularName": "Florida Key Deer", "language": "eng"}
+            return httpx.Response(200, json={"results": [subspecies, subspecies]})
+        return httpx.Response(200, json={"key": 2440965, "vernacularName": "white-tailed deer"})
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    assert fetch_vernacular_names([2440965], client) == {2440965: "White-tailed deer"}
+
+
+def test_vernacular_names_prefers_inaturalist_then_tidies_gbif():
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "api.inaturalist.org":
+            q = request.url.params["q"]
+            results = [
+                {"name": "Pinus strobus x", "preferred_common_name": "hybrid pine"},
+                {"name": "Pinus strobus", "preferred_common_name": "eastern white pine"},
+            ]
+            return httpx.Response(200, json={"results": results if q == "Pinus strobus" else []})
+        if request.url.path.endswith("/species/2"):
+            return httpx.Response(200, json={"vernacularName": "Canada Goose (canadensis Group)"})
+        return httpx.Response(200, json={"vernacularName": "red maple, swamp maple"})
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    names = fetch_vernacular_names(
+        [1, 2, 3],
+        client,
+        scientific_names={1: "Pinus strobus", 2: "Branta canadensis", 3: "Acer rubrum"},
+        inat_delay_s=0,
+    )
+    assert names == {1: "Eastern white pine", 2: "Canada Goose", 3: "Red maple"}

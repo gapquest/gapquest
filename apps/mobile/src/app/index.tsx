@@ -17,6 +17,7 @@ import { QuestCard } from "../components/QuestCard";
 import { API_URL, fetchQuests } from "../lib/api";
 import { groupsOf } from "../lib/format";
 import { FALLBACK, getStartLocation } from "../lib/location";
+import { shouldUseDemoLocation } from "../lib/region";
 import type { QuestList } from "../lib/types";
 import { colors, radius } from "../theme";
 
@@ -41,7 +42,16 @@ export default function QuestsScreen() {
     if (!where) return;
     let live = true;
     fetchQuests(where).then(
-      (d) => live && setData(d),
+      (d) => {
+        if (!live) return;
+        // Outside the region with data and nothing nearby: show the demo area instead
+        // of an empty list.
+        if (where !== FALLBACK && shouldUseDemoLocation(where, d.region.bbox, d.quests.length)) {
+          setWhere({ ...FALLBACK, label: `${FALLBACK.label}; quests cover ${d.region.name} only so far` });
+          return;
+        }
+        setData(d);
+      },
       (e: Error) => live && setError(`Couldn't reach the GapQuest API at ${API_URL}. ${e.message}`),
     );
     return () => {
