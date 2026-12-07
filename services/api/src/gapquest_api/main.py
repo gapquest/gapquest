@@ -37,6 +37,7 @@ class Quest(BaseModel):
     gap: float
     psi: float
     p_find: float | None = None
+    p_detect: float | None = None
     info_gain: float | None = None
     effort: float
     region_records: int | None

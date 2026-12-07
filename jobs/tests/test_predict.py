@@ -41,6 +41,6 @@ def test_compare_rankers_reports_both():
     region = get_region("us-nj")
     cfg = CompareConfig(test_year=2022, k=5, radius_km=500, min_effort=1, users=20, min_gap=0.0)
     report = compare_rankers(records, region, cfg)
-    assert set(report["rankers"]) == {"weighted", "voi"}
+    assert set(report["rankers"]) == {"weighted", "voi_fixed", "voi"}
     for r in report["rankers"].values():
         assert r["users_with_quests"] > 0 and 0 <= r["hit_rate"] <= 1

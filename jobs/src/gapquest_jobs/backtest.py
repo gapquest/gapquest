@@ -21,6 +21,7 @@ import polars as pl
 
 from .calibration import calibration_report
 from .compare_rankers import CompareConfig, compare_rankers
+from .detectability import DetectParams, detectability_report
 from .evaluate import EvalConfig, evaluate
 from .promotion import promotion_gate
 from .regions import Region
@@ -55,9 +56,39 @@ CLAIMS: list[tuple[str, str, Callable[[dict], bool]]] = [
         lambda r: r["auc_isotonic"] >= r["auc_gbm"] - 0.005,
     ),
     (
+        "detect_beats_fixed",
+        "Per-species detectability predicts re-finds better than a fixed 0.5 (Brier)",
+        lambda r: r["detect_brier_species"] < r["detect_brier_fixed"],
+    ),
+    (
+        "detect_beats_group",
+        "Per-species detectability predicts re-finds better than one rate per class (Brier)",
+        lambda r: r["detect_brier_species"] < r["detect_brier_group"],
+    ),
+    (
         "voi_teaches_more",
         "VOI lists teach more per person than weighted lists",
         lambda r: r["voi_bits_per_user"] > r["weighted_bits_per_user"],
+    ),
+    (
+        "detect_sorts_within_group",
+        "Per-species detectability sorts easy from hard species within a group (AUC >= 0.6)",
+        lambda r: r["detect_within_group_auc"] >= 0.6,
+    ),
+    (
+        "voi_species_beats_fixed",
+        "VOI with per-species detectability teaches more than VOI with a fixed 0.5",
+        lambda r: r["voi_bits_per_user"] > r["voi_fixed_bits_per_user"],
+    ),
+    (
+        "voi_species_more_per_visit",
+        "VOI with per-species detectability teaches more per visited quest than fixed 0.5",
+        lambda r: r["voi_bits_per_visit"] > r["voi_fixed_bits_per_visit"],
+    ),
+    (
+        "no_shift_to_birds",
+        "Per-species detectability does not shift lists toward birds (at most +5 points)",
+        lambda r: r["voi_share_birds"] <= r["voi_fixed_share_birds"] + 0.05,
     ),
     (
         "voi_more_species",
@@ -86,7 +117,10 @@ def one_year(records: pl.DataFrame, region: Region, year: int) -> dict:
     raw, iso = cal["current"], cal["current_isotonic"]
 
     rk = compare_rankers(upto, region, CompareConfig(test_year=year))["rankers"]
-    w, v = rk["weighted"], rk["voi"]
+    w, vf, v = rk["weighted"], rk["voi_fixed"], rk["voi"]
+
+    det = {a["arm"]: a for a in detectability_report(upto, lat0, year)["arms"]}
+    species_arm = f"species_m{DetectParams().prior_strength:g}"
 
     return {
         "year": year,
@@ -109,7 +143,18 @@ def one_year(records: pl.DataFrame, region: Region, year: int) -> dict:
         "top_predicted_raw": raw["top"]["predicted"],
         "top_predicted_isotonic": iso["top"]["predicted"],
         "top_found": raw["top"]["observed"],
+        "detect_brier_fixed": det["fixed_0.5"]["brier"],
+        "detect_brier_group": det["group"]["brier"],
+        "detect_brier_species": det[species_arm]["brier"],
+        "detect_auc_species": det[species_arm]["auc"],
+        "detect_within_group_auc": det[species_arm]["within_group_auc"],
+        "voi_share_birds": v["share_birds"],
+        "voi_bits_per_visit": v["realized_bits"],
+        "voi_fixed_bits_per_visit": vf["realized_bits"],
+        "voi_fixed_share_birds": vf["share_birds"],
+        "weighted_share_birds": w["share_birds"],
         "weighted_bits_per_user": w["realized_bits_per_user"],
+        "voi_fixed_bits_per_user": vf["realized_bits_per_user"],
         "voi_bits_per_user": v["realized_bits_per_user"],
         "weighted_hit_rate": w["hit_rate"],
         "voi_hit_rate": v["hit_rate"],
@@ -182,15 +227,17 @@ def format_backtest(report: dict) -> str:
         f"Backtest, {report['region']}, test years {report['years'][0]}-{report['years'][-1]}",
         "",
         f"{'year':<6}{'GBM':>6}{'common':>8}{'gap':>6}{'lift (95% low)':>17}{'gate':>6}"
-        f"{'ECE raw':>9}{'ECE iso':>9}{'bits W':>8}{'bits V':>8}{'hit W':>7}{'hit V':>7}",
+        f"{'ECE raw':>9}{'ECE iso':>9}{'det Brier':>10}{'bits W':>8}{'bits VF':>8}{'bits V':>8}"
+        f"{'hit W':>7}{'hit V':>7}",
     ]
     for r in report["rows"]:
         lines.append(
             f"{r['year']:<6}{r['auc_gbm']:>6.3f}{r['auc_common']:>8.3f}{r['auc_gap']:>6.3f}"
             f"{r['lift_vs_common']:>+9.3f} ({r['lift_vs_common_ci_low']:+.3f})"
             f"{'pass' if r['gate_passed'] else 'FAIL':>6}"
-            f"{r['ece_raw']:>9.4f}{r['ece_isotonic']:>9.4f}"
-            f"{r['weighted_bits_per_user']:>8.3f}{r['voi_bits_per_user']:>8.3f}"
+            f"{r['ece_raw']:>9.4f}{r['ece_isotonic']:>9.4f}{r['detect_brier_species']:>10.4f}"
+            f"{r['weighted_bits_per_user']:>8.3f}{r['voi_fixed_bits_per_user']:>8.3f}"
+            f"{r['voi_bits_per_user']:>8.3f}"
             f"{r['weighted_hit_rate']:>7.3f}{r['voi_hit_rate']:>7.3f}"
         )
     if report.get("history_check"):
