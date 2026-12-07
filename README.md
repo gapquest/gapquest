@@ -115,6 +115,7 @@ Interactive docs at `/docs` when the API is running.
 - [x] Calibrated `p_find`: probabilities checked against what was found ([results](docs/gap-scoring.md#calibration-of-p_find-new-jersey-2026))
 - [x] Information-gain ranking live in the app, compared with the weighted ranker ([results](docs/gap-scoring.md#information-gain-ranking-vs-weighted-ranking-new-jersey-2026))
 - [x] MLflow tracking, model registry and a promotion gate for the learned model
+- [x] Backtest over six hidden years, 2021–2026 ([results](docs/gap-scoring.md#backtest-across-years-new-jersey-20212026))
 - [ ] Learned ranker (LightGBM + MLflow)
 - [ ] AI helpers: similar-species image embeddings, pgvector matching, species-ID helper
 

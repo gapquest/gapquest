@@ -214,9 +214,13 @@ flowchart TB
 * Promotion gate in every nightly refresh
   ([`promotion.py`](../jobs/src/gapquest_jobs/promotion.py)). The job first re-runs
   the hold-out test with the same recipe. The learned `p_find` model is used only
-  if its AUC beats both baselines (species commonness and the hand-built gap model)
-  with a 95% interval above zero. Otherwise quests fall back to the gap score and
-  the API to the weighted ranker. This runs with or without `--track`.
+  if its AUC beats the hand-built gap model, which is the fallback, with a 95%
+  interval above zero. Species commonness is reported with each run but is not
+  required (the backtest showed that requiring it would have served the weaker gap
+  model in 2021–2023). Otherwise quests fall back to the gap score and the API to
+  the weighted ranker. This runs with or without `--track`.
+* `gapquest-jobs backtest` repeats all offline tests for every hidden year from
+  2021 to 2026 and counts in how many years each claim held.
 * A model that passes is registered as `gapquest-p-find-<region>` with the alias
   `champion`. It is one scikit-learn estimator (boosted trees plus calibration map),
   saved with skops and an explicit list of trusted types, not pickle.

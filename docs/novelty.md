@@ -116,9 +116,9 @@ Each claim is tested against simpler methods, first on historical New Jersey dat
 
 First results on historical New Jersey data, with 2026 held out ([details](gap-scoring.md#hold-out-evaluation-new-jersey-2026)):
 
-* **Gap model.** A learned model (gradient-boosted trees) beats every hand-built score, including species commonness: AUC 0.779 against 0.753, and the 95% interval of the difference excludes zero.
+* **Gap model.** A learned model (gradient-boosted trees) beats the hand-built gap model in every year from 2021 to 2026. It beats species commonness only once it has about 7 years of history: in 2024–2026, but not 2021–2023 ([backtest](gap-scoring.md#backtest-across-years-new-jersey-20212026)). In 2026: AUC 0.779 against 0.753, and the 95% interval of the difference excludes zero.
 * **Calibration.** The learned probabilities are calibrated with a map learned from the previous year's errors. Calibration error falls by about a third, and ranking quality is unchanged.
-* **N1.** The information-gain ranking, using the calibrated model, beats the weighted ranker on what each person's top 10 actually taught in 2026: 0.58 bits against 0.23. Its lists also hold 10 different species instead of 6, and are closer (3.2 km against 4.9 km). The weighted ranker's quests were found more often (21% against 13%).
+* **N1.** The information-gain ranking, using the calibrated model, beats the weighted ranker on what each person's top 10 actually taught in 2026: 0.58 bits against 0.23. Its lists also hold 10 different species instead of 6, and are closer (3.2 km against 4.9 km). Across 2021–2026, VOI lists taught more per person in all 6 years (1.3× to 2.6×). The weighted ranker's quests were found more often in 2026 (21% against 13%), but only in 3 of the 6 years.
 
 Results go into one peer-reviewed paper. Draft title: *Recommending Observations by Value of Information: Personalised, Detection-Aware Quests for Citizen Science.* Candidate venues: Methods in Ecology and Evolution, Ecological Informatics, or an applied track at KDD or RecSys. Every model version and metric is logged in MLflow so the results can be reproduced.
 

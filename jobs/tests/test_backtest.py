@@ -1,0 +1,45 @@
+import polars as pl
+from gapquest_jobs.backtest import CLAIMS, backtest, format_backtest, summarise
+from gapquest_jobs.regions import get_region
+
+from .test_evaluate import _records
+
+
+def _row(year, **over):
+    row = {
+        "year": year,
+        "lift_vs_common_ci_low": 0.01,
+        "lift_vs_gap_ci_low": 0.1,
+        "gate_passed": True,
+        "ece_raw": 0.01,
+        "ece_isotonic": 0.005,
+        "auc_gbm": 0.75,
+        "auc_isotonic": 0.749,
+        "voi_bits_per_user": 0.6,
+        "weighted_bits_per_user": 0.3,
+        "voi_species": 10.0,
+        "weighted_species": 6.0,
+        "weighted_hit_rate": 0.2,
+        "voi_hit_rate": 0.1,
+    }
+    return row | over
+
+
+def test_summarise_counts_years_each_claim_held():
+    rows = [_row(2024), _row(2025, lift_vs_common_ci_low=-0.01, voi_hit_rate=0.3)]
+    claims = {c["claim"]: c for c in summarise(rows)["claims"]}
+    assert len(claims) == len(CLAIMS)
+    assert claims["gbm_beats_common"]["held_in"] == [2024]
+    assert claims["weighted_found_more"]["years_held"] == 1
+    assert claims["voi_teaches_more"]["years_held"] == 2
+
+
+def test_backtest_runs_end_to_end():
+    records = _records().with_columns(
+        pl.lit("Animalia").alias("kingdom"),
+        pl.format("Species {}", "species_key").alias("scientific_name"),
+    )
+    report = backtest(records, get_region("us-nj"), [2022])
+    assert [r["year"] for r in report["rows"]] == [2022]
+    assert report["history_check"] == []
+    assert "Claims" in format_backtest(report)
