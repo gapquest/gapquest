@@ -75,7 +75,9 @@ def fit(train_pairs: pl.DataFrame, seed: int = 7) -> LearnedGapModels:
         .to_list()
     )
     models = LearnedGapModels(gbm=None, logistic=None, groups=groups)  # type: ignore[arg-type]
-    coded = models.group_codes(train_pairs)
+    # Joins do not keep row order, and the GBM's early-stopping split depends on it:
+    # sort so the same data always gives the same model.
+    coded = models.group_codes(train_pairs).sort("species_key", "cx", "cy")
     y = coded["label"].to_numpy()
     if coded.height < 50 or y.sum() < 5 or y.sum() == len(y):
         raise ValueError(

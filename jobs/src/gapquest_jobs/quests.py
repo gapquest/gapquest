@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import polars as pl
+from gapquest_ml.voi import TYPICAL_DETECT, expected_info_gain, presence_from_find
 
 from .gaps import GapParams
 from .regions import Region
@@ -44,16 +45,43 @@ def build_quests(
     min_gap: float = 0.15,
     per_cell: int = 3,
     limit: int = 3000,
+    min_p_find: float = 0.02,
 ) -> pl.DataFrame:
+    """Pick the quests to publish.
+
+    With `p_find` from the learned model (see `predict.py`), quests are the pairs
+    with the highest expected information gain per visit, and points follow that
+    gain. Without it, they are the pairs with the highest gap score, as before.
+    """
     species = records.group_by("species_key").agg(
         pl.col("scientific_name").drop_nulls().first(),
         pl.col("kingdom").drop_nulls().first(),
         pl.col("class_name").drop_nulls().first(),
         pl.len().alias("region_records"),
     )
+    use_voi = "p_find" in gaps.columns and gaps["p_find"].null_count() < gaps.height
+    if use_voi:
+        gaps = gaps.filter(pl.col("p_find") >= min_p_find).with_columns(
+            pl.col("p_find")
+            .map_elements(
+                lambda p: expected_info_gain(presence_from_find(p), TYPICAL_DETECT),
+                return_dtype=pl.Float64,
+            )
+            .alias("info_gain")
+        )
+        rank_by = "info_gain"
+        # Published quests are all close to the best gain, so points use the rank
+        # within the published set: still ordered by gain, but spread over 10-100.
+        points = 10 + 90 * pl.col("info_gain").rank("average") / pl.len()
+    else:
+        gaps = gaps.filter(pl.col("gap") >= min_gap).with_columns(
+            pl.lit(None, dtype=pl.Float64).alias("p_find"),
+            pl.lit(None, dtype=pl.Float64).alias("info_gain"),
+        )
+        rank_by = "gap"
+        points = 10 + 90 * pl.col("gap")
     top = (
-        gaps.filter(pl.col("gap") >= min_gap)
-        .sort("gap", descending=True)
+        gaps.sort([rank_by, "species_key", "cx", "cy"], descending=[True, False, False, False])
         .group_by("cx", "cy", maintain_order=True)
         .head(per_cell)
         .head(limit)
@@ -69,7 +97,7 @@ def build_quests(
         pl.col("species_key")
         .map_elements(lambda k: names.get(k), return_dtype=pl.Utf8)
         .alias("common_name"),
-        (10 + 90 * pl.col("gap")).round(0).cast(pl.Int32).alias("points"),
+        points.round(0).cast(pl.Int32).alias("points"),
     ).select(
         "id",
         "region",
@@ -81,6 +109,8 @@ def build_quests(
         "lon",
         "gap",
         "psi",
+        "p_find",
+        "info_gain",
         "effort",
         "region_records",
         "points",
@@ -112,10 +142,12 @@ def write_outputs(
                 "lon": round(q["lon"], 5),
                 "gap": round(q["gap"], 4),
                 "psi": round(q["psi"], 4),
+                "p_find": None if q["p_find"] is None else round(q["p_find"], 4),
+                "info_gain": None if q["info_gain"] is None else round(q["info_gain"], 4),
             }
             for q in quests.to_dicts()
         ],
     }
     path = out_dir / "quests.json"
-    path.write_text(json.dumps(payload, indent=1))
+    path.write_text(json.dumps(payload, separators=(",", ":")))
     return path

@@ -114,6 +114,11 @@ Each claim is tested against simpler methods, first on historical New Jersey dat
 | N4 Coordination | A/B test in the pilot | Same ranker without coordination | More distinct squares and species covered per 100 quests |
 | N5 Impact | Track GBIF downloads and citing papers for GapQuest records | Matched records not from GapQuest | Records downloaded and cited in peer-reviewed work |
 
+First results on historical New Jersey data, with 2026 held out ([details](gap-scoring.md#hold-out-evaluation-new-jersey-2026)):
+
+* **Gap model.** A learned model (gradient-boosted trees) beats every hand-built score, including species commonness: AUC 0.779 against 0.753, and the 95% interval of the difference excludes zero.
+* **N1.** The information-gain ranking, using the learned model, beats the weighted ranker on what each person's top 10 actually taught in 2026: 0.57 bits against 0.22. Its lists also hold 10 different species instead of 6, about 2 km closer. The weighted ranker's quests were found more often (21% against 12%), and the learned probabilities are too high for the quests VOI picks. Calibration is the next step.
+
 Results go into one peer-reviewed paper. Draft title: *Recommending Observations by Value of Information: Personalised, Detection-Aware Quests for Citizen Science.* Candidate venues: Methods in Ecology and Evolution, Ecological Informatics, or an applied track at KDD or RecSys. Every model version and metric is logged in MLflow so the results can be reproduced.
 
 ## Limits and what is not claimed

@@ -1,5 +1,16 @@
 """Quest ranking for GapQuest."""
 
 from .ranking import RankWeights, haversine_km, rank_quests
+from .voi import TYPICAL_DETECT, expected_info_gain, presence_from_find
+from .voi_ranking import VoiWeights, rank_quests_voi
 
-__all__ = ["RankWeights", "haversine_km", "rank_quests"]
+__all__ = [
+    "TYPICAL_DETECT",
+    "RankWeights",
+    "VoiWeights",
+    "expected_info_gain",
+    "haversine_km",
+    "presence_from_find",
+    "rank_quests",
+    "rank_quests_voi",
+]

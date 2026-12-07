@@ -131,11 +131,21 @@ def score_gaps(records: pl.DataFrame, lat0: float, params: GapParams | None = No
         )
     )
 
+    # Parallel sums add in no fixed order, so values differ in the last bits between
+    # runs; round them so downstream models see identical inputs every time.
     return cell_centroids(
-        scored.select("species_key", "cx", "cy", "psi", "detect", "effort", "gap"),
+        scored.select(
+            "species_key",
+            "cx",
+            "cy",
+            pl.col("psi").round(12),
+            pl.col("detect").round(12),
+            "effort",
+            pl.col("gap").round(12),
+        ),
         lat0,
         p.cell_km,
-    ).sort("gap", descending=True)
+    ).sort(["gap", "species_key", "cx", "cy"], descending=[True, False, False, False])
 
 
 def cell_summary(

@@ -65,3 +65,28 @@ def test_validation(client):
 def test_get_quest(client):
     assert client.get("/v1/quests/us-nj:1:2:2").json()["species_key"] == 2
     assert client.get("/v1/quests/nope").status_code == 404
+
+
+def test_voi_ranker_is_default_when_snapshot_has_p_find(tmp_path):
+    data = json.loads(json.dumps(QUESTS))
+    for i, q in enumerate(data["quests"]):
+        q["p_find"] = 0.02 + 0.05 * i
+        q["info_gain"] = 0.1
+    path = tmp_path / "quests.json"
+    path.write_text(json.dumps(data))
+    app.dependency_overrides[get_store] = lambda: JsonQuestStore(path)
+    c = TestClient(app)
+    voi = c.get("/v1/quests", params={"lat": 40.0, "lon": -74.5}).json()
+    assert voi["ranker"] == "voi"
+    assert all("info_gain" in q and q["p_find"] is not None for q in voi["quests"])
+    weighted = c.get("/v1/quests", params={"lat": 40.0, "lon": -74.5, "ranker": "weighted"})
+    assert weighted.json()["ranker"] == "weighted"
+    app.dependency_overrides.clear()
+
+
+def test_falls_back_to_weighted_without_p_find(client):
+    body = client.get("/v1/quests", params={"lat": 40.0, "lon": -74.5}).json()
+    assert body["ranker"] == "weighted" and body["count"] > 0
+    assert (
+        client.get("/v1/quests", params={"lat": 40, "lon": -74.5, "ranker": "x"}).status_code == 422
+    )

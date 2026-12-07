@@ -123,6 +123,7 @@ name = "gapquest-jobs"
 version = "0.1.0"
 source = { editable = "jobs" }
 dependencies = [
+    { name = "gapquest-ml" },
     { name = "httpx" },
     { name = "polars" },
     { name = "pyyaml" },
@@ -131,6 +132,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
+    { name = "gapquest-ml", editable = "ml" },
     { name = "httpx", specifier = ">=0.27" },
     { name = "polars", specifier = ">=1.0" },
     { name = "pyyaml", specifier = ">=6" },

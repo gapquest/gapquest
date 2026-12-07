@@ -44,12 +44,32 @@ all species, and is written to `cells.parquet`.
 
 ## From gaps to quests
 
-The job keeps the top 3 species per cell with `gap ≥ 0.15`, up to 3,000 quests per
-region, and adds names and taxon groups. Points are `10 + 90·gap`.
+Each night the job also trains the learned model (see the hold-out evaluation below)
+on the latest year and predicts `p_find` for every gap: the chance that a visit to the
+cell records the species ([`predict.py`](../jobs/src/gapquest_jobs/predict.py)).
+From it, the job works out:
 
-The API then ranks quests for a person
-([`ml/src/gapquest_ml/ranking.py`](../ml/src/gapquest_ml/ranking.py)) by combining
-scientific value (gap), distance, their favourite taxon groups and species rarity.
+* `P(present) = min(0.95, p_find / 0.5)`, assuming a typical visitor spots a present
+  species half the time;
+* `info_gain`, the expected information gain of one visit, in bits
+  ([`voi.py`](../ml/src/gapquest_ml/voi.py)).
+
+It keeps the top 3 species per cell by `info_gain` (with `p_find ≥ 0.02`), up to
+3,000 quests per region, and adds names and taxon groups. Points follow `info_gain`:
+the published quest with the most gain gets 100, the least gets 10.
+
+If the model cannot be trained (for example, less than two years of records), the
+job falls back to the original rule: the top 3 per cell with `gap ≥ 0.15`, points
+`10 + 90·gap`.
+
+The API then ranks quests for a person. The default `ranker=voi`
+([`voi_ranking.py`](../ml/src/gapquest_ml/voi_ranking.py)) scores each quest as
+`info_gain × P(person goes)`. P(person goes) falls with distance and is higher for
+their favourite taxon groups. Each further quest for a species already in the list
+counts for less, so one common species cannot fill the list. `ranker=weighted`
+([`ranking.py`](../ml/src/gapquest_ml/ranking.py)) is the original score: gap,
+distance, favourite groups and rarity. The API uses it automatically when a snapshot
+has no `p_find`.
 
 ## Hold-out evaluation (New Jersey, 2026)
 
@@ -76,8 +96,8 @@ logistic regression.
 
 | Scorer | AUC | Avg. precision | Precision@100 | Precision@1000 |
 | --- | --- | --- | --- | --- |
-| **Learned, gradient-boosted trees** | **0.784** | 0.082 | 0.15 | 0.132 |
-| **Learned, logistic regression** | 0.774 | **0.086** | **0.21** | **0.136** |
+| **Learned, gradient-boosted trees** | **0.779** | 0.079 | 0.12 | **0.137** |
+| **Learned, logistic regression** | 0.774 | **0.086** | **0.21** | 0.136 |
 | Most common species | 0.753 | 0.069 | 0.12 | 0.130 |
 | Neighbours only (psi) | 0.663 | 0.061 | 0.19 | 0.105 |
 | Gap model (hand-built) | 0.616 | 0.050 | **0.21** | 0.099 |
@@ -90,13 +110,19 @@ cells (pairs in one cell are not independent):
 
 | Comparison | AUC difference | 95% interval |
 | --- | --- | --- |
-| Boosted trees − most common species | +0.031 | +0.017 to +0.045 |
-| Boosted trees − hand-built gap model | +0.168 | +0.142 to +0.197 |
-| Boosted trees − logistic regression | +0.010 | −0.002 to +0.024 (not significant) |
+| Boosted trees − most common species | +0.026 | +0.013 to +0.041 |
+| Boosted trees − hand-built gap model | +0.163 | +0.137 to +0.192 |
+| Boosted trees − logistic regression | +0.005 | −0.007 to +0.018 (not significant) |
 
 **What drives the learned model** (drop in AUC when a feature is shuffled): species
-record count 0.075, detectability 0.050, taxonomic class 0.033, neighbour prior 0.029;
-effort, cell richness and the gap score itself matter little (≤ 0.011).
+record count 0.063, detectability 0.063, neighbour prior 0.031, taxonomic class 0.029;
+effort, cell richness, species range and the gap score itself matter less (≤ 0.016).
+
+**Reproducible.** The same records give the same numbers on every run. Training rows
+are sorted before fitting, and gap scores are rounded to 12 decimals, because
+parallel sums otherwise differ in the last bits and shift the trees' splits. The
+first published run, before this fix, had boosted-tree AUC 0.784; the conclusions
+did not change.
 
 **What it shows**
 
@@ -118,9 +144,55 @@ downloads at about 10,000 records per year. A pair counts as a hit only if someo
 recorded the species, so "not recorded" mixes "absent" with "missed"; GapQuest's
 "searched, not found" reports are meant to separate the two.
 
-**Next.** Serve the learned probability as P(found | visit) inside the
-value-of-information ranking ([novelty.md](novelty.md)); repeat the test for other
-hold-out years and a second region; track runs in MLflow.
+## Information-gain ranking vs weighted ranking (New Jersey, 2026)
+
+Run it with `uv run gapquest-jobs compare-rankers --region us-nj`. Full report:
+[results/ranker-comparison-us-nj-2026.json](results/ranker-comparison-us-nj-2026.json);
+code: [`compare_rankers.py`](../jobs/src/gapquest_jobs/compare_rankers.py).
+
+**Setup.** Build both quest pools from records before 2026, exactly as the nightly
+job would have on 1 January 2026. The learned model is trained on 2025 labels. Place
+300 simulated people at the centres of cells that real people revisited in 2026
+(≥ 5 records). Rank each pool for each person and take the top 10. Then check what
+happened in 2026.
+
+| Top 10 per person | Weighted | Information gain (VOI) |
+| --- | --- | --- |
+| Quests in cells people revisited in 2026 | 213 | **641** |
+| Found rate in those cells | **20.7%** | 11.7% |
+| Model's predicted find rate for the same quests | 14.3% | 18.5% |
+| Bits learned per visited quest (actual outcome) | **0.309** | 0.265 |
+| Bits learned per person (whole list) | 0.220 | **0.566** |
+| Expected bits per quest | 0.272 | **0.316** |
+| Different species in the list | 6.3 | **10.0** |
+| Mean distance | 4.9 km | **2.9 km** |
+
+"Bits learned" uses the actual 2026 outcome. A find removes all doubt about the
+pair. A miss in a visited cell lowers the belief that the species is there. Both
+are measured against the same learned belief for both rankers.
+
+**What it shows**
+
+* **Each person's list teaches about 2.6× more with VOI** (0.57 vs 0.22 bits). This
+  is mostly because its quests are close by, in places people really go, and do not
+  repeat one species.
+* **Each weighted quest that does get visited is found more often** (21% vs 12%), and
+  teaches a little more per visit. A person who mainly wants finds gets more of them
+  from the weighted list.
+* **`p_find` is over-confident for the quests VOI picks** (18.5% predicted, 11.7%
+  found). Picking the pairs with the highest predictions also picks the pairs whose
+  predictions are too high. The next step is to calibrate the model on a held-out
+  year.
+
+**Caveats.** Expected bits favour VOI by design, because VOI maximises them. People
+are placed in revisited cells, which favours nearby quests. Detectability is a fixed
+0.5. This is one year in one region. The real test is in the field: an interleaving
+test with real users.
+
+The app uses VOI by default, and `ranker=weighted` stays available for comparison.
+
+**Next.** Calibrate `p_find`; learn detectability per species; repeat both tests for
+other years and a second region; track runs in MLflow.
 
 ## Further evaluation
 

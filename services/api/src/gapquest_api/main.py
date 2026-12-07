@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import os
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
-from gapquest_ml import rank_quests
+from gapquest_ml import rank_quests, rank_quests_voi
 from pydantic import BaseModel
 
 from .store import QuestStore, get_store
@@ -36,6 +36,8 @@ class Quest(BaseModel):
     lon: float
     gap: float
     psi: float
+    p_find: float | None = None
+    info_gain: float | None = None
     effort: float
     region_records: int | None
     points: int
@@ -53,6 +55,7 @@ class QuestList(BaseModel):
     generated_at: str
     source: str
     count: int
+    ranker: str
     quests: list[RankedQuest]
 
 
@@ -76,14 +79,26 @@ def list_quests(
     radius_km: Annotated[float, Query(gt=0, le=200)] = 25,
     limit: Annotated[int, Query(gt=0, le=200)] = 50,
     groups: Annotated[list[str] | None, Query(description="favourite taxon groups")] = None,
+    ranker: Annotated[
+        Literal["voi", "weighted"],
+        Query(
+            description="voi: expected information gain from the learned model (default); "
+            "weighted: the original transparent weighted score"
+        ),
+    ] = "voi",
 ) -> QuestList:
     meta = store.meta()
-    ranked = rank_quests(store.all(), lat, lon, radius_km, groups or (), limit=limit)
+    quests = store.all()
+    if ranker == "voi" and not all(q.get("p_find") is not None for q in quests):
+        ranker = "weighted"  # snapshot built without the learned model
+    rank = rank_quests_voi if ranker == "voi" else rank_quests
+    ranked = rank(quests, lat, lon, radius_km, groups or (), limit=limit)
     return QuestList(
         region=meta["region"],
         generated_at=meta["generated_at"],
         source=meta["source"],
         count=len(ranked),
+        ranker=ranker,
         quests=[RankedQuest(**_with_links(q)) for q in ranked],
     )
 

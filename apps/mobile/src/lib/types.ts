@@ -11,6 +11,10 @@ export interface Quest {
   /** Probability the species is present but not yet recorded in this ~1 km cell. */
   gap: number;
   psi: number;
+  /** Learned chance that one visit records the species here (null if the model was skipped). */
+  p_find?: number | null;
+  /** Expected information gain of one visit, in bits. */
+  info_gain?: number | null;
   effort: number;
   region_records: number | null;
   points: number;
@@ -25,6 +29,8 @@ export interface QuestList {
   generated_at: string;
   source: string;
   count: number;
+  /** "voi" (information gain, learned model) or "weighted" (original score). */
+  ranker?: "voi" | "weighted";
   quests: Quest[];
 }
 
