@@ -105,7 +105,9 @@ class Tracker:
             flat = flatten(params, prefix)
             self._mlflow.log_params({k: str(v)[:500] for k, v in flat.items()})
 
-    def metrics(self, metrics: Mapping[str, Any], prefix: str = "") -> None:
+    def metrics(
+        self, metrics: Mapping[str, Any], prefix: str = "", step: int | None = None
+    ) -> None:
         if not self.enabled:
             return
         flat = {
@@ -113,7 +115,7 @@ class Tracker:
             for k, v in flatten(metrics, prefix).items()
             if isinstance(v, int | float) and not isinstance(v, bool) and math.isfinite(v)
         }
-        self._mlflow.log_metrics(flat)
+        self._mlflow.log_metrics(flat, step=step)
 
     def tags(self, tags: Mapping[str, Any]) -> None:
         if self.enabled:

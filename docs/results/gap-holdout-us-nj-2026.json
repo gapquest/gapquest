@@ -256,5 +256,16 @@
       "share_a_better": 0.765,
       "resamples": 200
     }
-  ]
+  ],
+  "promotion_gate": {
+    "passed": true,
+    "reasons": [],
+    "metrics": {
+      "lift_vs_gap_model": 0.16320232316751138,
+      "lift_vs_gap_model_ci_low": 0.1367714126959808,
+      "lift_vs_common_species": 0.025736746735596228,
+      "lift_vs_common_species_ci_low": 0.012611298370303392
+    },
+    "notes": []
+  }
 }

@@ -1,0 +1,208 @@
+"""Backtest: repeat every offline test for several hidden years.
+
+One hidden year can be lucky. Here the hold-out test (`evaluate.py`), the
+calibration test (`calibration.py`) and the ranker comparison
+(`compare_rankers.py`) run once per test year Y, each seeing only records up to Y
+(they hide Y themselves). The summary counts in how many years each claim held,
+so a single good year cannot carry the result.
+
+Each test year needs two earlier label years (the model trains on Y-1, the
+calibration map learns from the Y-2 model's errors) plus history before them.
+Earlier test years therefore have less history to learn from; with records from
+2017, the first fair test year is 2021.
+"""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Callable
+
+import polars as pl
+
+from .calibration import calibration_report
+from .compare_rankers import CompareConfig, compare_rankers
+from .evaluate import EvalConfig, evaluate
+from .promotion import promotion_gate
+from .regions import Region
+
+log = logging.getLogger(__name__)
+
+# The claims checked in every year: (name, description, test on one year's row).
+CLAIMS: list[tuple[str, str, Callable[[dict], bool]]] = [
+    (
+        "gbm_beats_common",
+        "Learned model beats species commonness (95% interval above zero)",
+        lambda r: r["lift_vs_common_ci_low"] > 0,
+    ),
+    (
+        "gbm_beats_gap",
+        "Learned model beats the hand-built gap model (95% interval above zero)",
+        lambda r: r["lift_vs_gap_ci_low"] > 0,
+    ),
+    (
+        "gate_passes",
+        "Promotion gate passes (must beat the gap model, the fallback)",
+        lambda r: r["gate_passed"],
+    ),
+    (
+        "calibration_helps",
+        "Isotonic map lowers calibration error (ECE)",
+        lambda r: r["ece_isotonic"] < r["ece_raw"],
+    ),
+    (
+        "calibration_keeps_auc",
+        "Calibration costs at most 0.005 AUC",
+        lambda r: r["auc_isotonic"] >= r["auc_gbm"] - 0.005,
+    ),
+    (
+        "voi_teaches_more",
+        "VOI lists teach more per person than weighted lists",
+        lambda r: r["voi_bits_per_user"] > r["weighted_bits_per_user"],
+    ),
+    (
+        "voi_more_species",
+        "VOI lists hold more different species",
+        lambda r: r["voi_species"] > r["weighted_species"],
+    ),
+    (
+        "weighted_found_more",
+        "Weighted quests are found more often",
+        lambda r: r["weighted_hit_rate"] > r["voi_hit_rate"],
+    ),
+]
+
+
+def one_year(records: pl.DataFrame, region: Region, year: int) -> dict:
+    """All three tests for one hidden year, as one flat row."""
+    upto = records.filter(pl.col("year") <= year)
+    lat0 = region.center[0]
+
+    ev = evaluate(upto, lat0, EvalConfig(holdout_year=year))
+    auc = {r["scorer"]: r["auc"] for r in ev["revisited"]["scores"]}
+    comps = {c["b"]: c for c in ev["comparisons_revisited"]}
+    gate = promotion_gate(ev)
+
+    cal = {a["arm"]: a for a in calibration_report(upto, lat0, year)["arms"]}
+    raw, iso = cal["current"], cal["current_isotonic"]
+
+    rk = compare_rankers(upto, region, CompareConfig(test_year=year))["rankers"]
+    w, v = rk["weighted"], rk["voi"]
+
+    return {
+        "year": year,
+        "train_records": ev["train_records"],
+        "test_pairs": ev["revisited"]["pairs"],
+        "new_records": ev["revisited"]["new_records"],
+        "auc_gbm": auc["learned_gbm"],
+        "auc_logistic": auc["learned_logistic"],
+        "auc_common": auc["common_species"],
+        "auc_gap": auc["gap_model"],
+        "auc_random": auc["random"],
+        "lift_vs_common": comps["common_species"]["auc_difference"],
+        "lift_vs_common_ci_low": comps["common_species"]["ci95"][0],
+        "lift_vs_gap": comps["gap_model"]["auc_difference"],
+        "lift_vs_gap_ci_low": comps["gap_model"]["ci95"][0],
+        "gate_passed": gate.passed,
+        "ece_raw": raw["ece"],
+        "ece_isotonic": iso["ece"],
+        "auc_isotonic": iso["auc"],
+        "top_predicted_raw": raw["top"]["predicted"],
+        "top_predicted_isotonic": iso["top"]["predicted"],
+        "top_found": raw["top"]["observed"],
+        "weighted_bits_per_user": w["realized_bits_per_user"],
+        "voi_bits_per_user": v["realized_bits_per_user"],
+        "weighted_hit_rate": w["hit_rate"],
+        "voi_hit_rate": v["hit_rate"],
+        "voi_predicted": v["mean_p_find"],
+        "weighted_species": w["unique_species"],
+        "voi_species": v["unique_species"],
+        "weighted_km": w["mean_distance_km"],
+        "voi_km": v["mean_distance_km"],
+    }
+
+
+def summarise(rows: list[dict]) -> dict:
+    claims = []
+    for name, text, test in CLAIMS:
+        held = [r["year"] for r in rows if test(r)]
+        claims.append(
+            {
+                "claim": name,
+                "description": text,
+                "years_held": len(held),
+                "years": len(rows),
+                "held_in": held,
+            }
+        )
+    means = {
+        k: sum(r[k] for r in rows) / len(rows)
+        for k in rows[0]
+        if k != "year" and not isinstance(rows[0][k], bool)
+    }
+    return {"claims": claims, "means": means}
+
+
+def history_check(records: pl.DataFrame, region: Region, year: int, first: int) -> dict:
+    """The hold-out test for `year` using only records from `first` on, to separate
+    the effect of history length from the effect of the year itself."""
+    upto = records.filter(pl.col("year").is_between(first, year))
+    ev = evaluate(upto, region.center[0], EvalConfig(holdout_year=year))
+    auc = {r["scorer"]: r["auc"] for r in ev["revisited"]["scores"]}
+    c = {x["b"]: x for x in ev["comparisons_revisited"]}["common_species"]
+    return {
+        "year": year,
+        "history_from": first,
+        "history_years": year - first,
+        "auc_gbm": auc["learned_gbm"],
+        "auc_common": auc["common_species"],
+        "lift_vs_common": c["auc_difference"],
+        "lift_vs_common_ci_low": c["ci95"][0],
+    }
+
+
+def backtest(records: pl.DataFrame, region: Region, years: list[int]) -> dict:
+    rows = []
+    for year in years:
+        log.info("backtest: test year %d", year)
+        rows.append(one_year(records, region, year))
+    # Same test years, but with only as much history as the first test year had.
+    depth = years[0] - int(records["year"].min())
+    history = [history_check(records, region, y, y - depth) for y in years[1:]]
+    return {
+        "region": region.slug,
+        "years": years,
+        "rows": rows,
+        **summarise(rows),
+        "history_check": history,
+    }
+
+
+def format_backtest(report: dict) -> str:
+    lines = [
+        f"Backtest, {report['region']}, test years {report['years'][0]}-{report['years'][-1]}",
+        "",
+        f"{'year':<6}{'GBM':>6}{'common':>8}{'gap':>6}{'lift (95% low)':>17}{'gate':>6}"
+        f"{'ECE raw':>9}{'ECE iso':>9}{'bits W':>8}{'bits V':>8}{'hit W':>7}{'hit V':>7}",
+    ]
+    for r in report["rows"]:
+        lines.append(
+            f"{r['year']:<6}{r['auc_gbm']:>6.3f}{r['auc_common']:>8.3f}{r['auc_gap']:>6.3f}"
+            f"{r['lift_vs_common']:>+9.3f} ({r['lift_vs_common_ci_low']:+.3f})"
+            f"{'pass' if r['gate_passed'] else 'FAIL':>6}"
+            f"{r['ece_raw']:>9.4f}{r['ece_isotonic']:>9.4f}"
+            f"{r['weighted_bits_per_user']:>8.3f}{r['voi_bits_per_user']:>8.3f}"
+            f"{r['weighted_hit_rate']:>7.3f}{r['voi_hit_rate']:>7.3f}"
+        )
+    if report.get("history_check"):
+        lines += ["", "Same years with short history (as much as the first test year had):"]
+        for h in report["history_check"]:
+            full = next(r for r in report["rows"] if r["year"] == h["year"])
+            lines.append(
+                f"  {h['year']}: {h['history_years']} yrs -> GBM {h['auc_gbm']:.3f}, lift "
+                f"{h['lift_vs_common']:+.3f} (low {h['lift_vs_common_ci_low']:+.3f}); "
+                f"full history -> GBM {full['auc_gbm']:.3f}, lift {full['lift_vs_common']:+.3f}"
+            )
+    lines += ["", "Claims (years held / years tested):"]
+    for c in report["claims"]:
+        lines.append(f"  {c['years_held']}/{c['years']}  {c['description']}")
+    return "\n".join(lines)

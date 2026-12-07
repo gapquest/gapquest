@@ -128,7 +128,9 @@ did not change.
 
 * **Learning the trade-off works.** Both learned models beat every hand-built score,
   and the boosted trees beat the strongest baseline (species commonness) by a margin
-  whose 95% interval excludes zero.
+  whose 95% interval excludes zero. The backtest below shows this edge over
+  commonness needs about 7 years of history; the edge over the gap model holds in
+  every year.
 * **The hand-built gap model's top picks are good, its full ranking is not.** Its top
   100 are right 21% of the time, 10× random and better than least-surveyed cells
   (15%), the rule behind effort-only incentive schemes. Over the whole ranking its
@@ -220,9 +222,9 @@ are measured against the same learned belief for both rankers.
 * **Each person's list teaches about 2.5× more with VOI** (0.58 vs 0.23 bits). This
   is mostly because its quests are close by, in places people really go, and do not
   repeat one species.
-* **Each weighted quest that does get visited is found more often** (21% vs 13%), and
-  teaches a little more per visit. A person who mainly wants finds gets more of them
-  from the weighted list.
+* **Each weighted quest that does get visited is found more often in 2026** (21% vs
+  13%), and teaches a little more per visit. The backtest shows this is not general:
+  it held in only 3 of 6 years.
 * **Calibration narrowed the gap on VOI's picks** from 18.5% predicted / 11.7% found
   (before) to 15.7% / 12.8%. Some over-confidence remains: picking the pairs with the
   highest predictions also picks some whose predictions are too high.
@@ -237,9 +239,77 @@ test with real users.
 
 The app uses VOI by default, and `ranker=weighted` stays available for comparison.
 
-**Next.** Learn detectability per species instead of a fixed 0.5; repeat all three
-tests for other years and a second region. All four reports can be logged to
-MLflow with `--track`.
+**Next.** Learn detectability per species instead of a fixed 0.5; repeat the tests in
+a second region (see the backtest below for other years). All reports can be logged
+to MLflow with `--track`.
+
+## Backtest across years (New Jersey, 2021–2026)
+
+Run it with `uv run gapquest-jobs backtest --region us-nj` (about 1 minute). Full
+report: [results/backtest-us-nj-2021-2026.json](results/backtest-us-nj-2021-2026.json);
+code: [`backtest.py`](../jobs/src/gapquest_jobs/backtest.py).
+
+**Why.** Every result above comes from one hidden year, 2026, and one year can be
+lucky. The backtest repeats all three tests (hold-out, calibration, ranker
+comparison) with each year from 2021 to 2026 hidden in turn, each seeing only
+records up to that year. 2021 is the first fair year: it needs two earlier label
+years plus some history before them, and the records start in 2017.
+
+| Hidden year | AUC learned | AUC commonness | AUC gap model | Lift over commonness (95% low) | ECE raw → calibrated | Bits per person, weighted / VOI | Found rate, weighted / VOI |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 2021 | 0.717 | 0.727 | 0.641 | -0.010 (-0.024) | 0.0193 → 0.0105 | 0.65 / **0.83** | 16% / 14% |
+| 2022 | 0.709 | 0.703 | 0.587 | +0.006 (-0.009) | 0.0147 → 0.0061 | 0.35 / **0.65** | 11% / 15% |
+| 2023 | 0.705 | 0.715 | 0.585 | -0.010 (-0.028) | 0.0115 → 0.0073 | 0.25 / **0.60** | 11% / 15% |
+| 2024 | 0.735 | 0.722 | 0.618 | +0.014 (+0.002) | 0.0041 → 0.0076 | 0.32 / **0.54** | 20% / 10% |
+| 2025 | 0.750 | 0.720 | 0.578 | +0.031 (+0.015) | 0.0042 → 0.0036 | 0.32 / **0.66** | 14% / 16% |
+| 2026 | 0.779 | 0.753 | 0.616 | +0.026 (+0.013) | 0.0056 → 0.0037 | 0.23 / **0.58** | 21% / 13% |
+
+**How often each claim held:**
+
+| Claim | Years |
+| --- | --- |
+| Learned model beats species commonness (95% interval above zero) | 3 of 6 |
+| Learned model beats the hand-built gap model (95% interval above zero) | 6 of 6 |
+| Promotion gate passes (must beat the gap model, the fallback) | 6 of 6 |
+| Isotonic map lowers calibration error (ECE) | 5 of 6 |
+| Calibration costs at most 0.005 AUC | 6 of 6 |
+| VOI lists teach more per person than weighted lists | 6 of 6 |
+| VOI lists hold more different species | 6 of 6 |
+| Weighted quests are found more often | 3 of 6 |
+
+**Is it the year or the amount of history?** Hiding later years also gives the
+model more years of history to learn from. Rerunning each year with only 4 years of
+history (as much as 2021 had) separates the two:
+
+| Hidden year | 4 years of history: AUC, lift (95% low) | All history: AUC, lift (95% low) |
+| --- | --- | --- |
+| 2022 | 0.689, -0.000 (-0.018) | 0.709, +0.006 (-0.009) |
+| 2023 | 0.652, -0.027 (-0.046) | 0.705, -0.010 (-0.028) |
+| 2024 | 0.694, +0.011 (-0.005) | 0.735, +0.014 (+0.002) |
+| 2025 | 0.689, +0.006 (-0.015) | 0.750, +0.031 (+0.015) |
+| 2026 | 0.739, +0.014 (-0.001) | 0.779, +0.026 (+0.013) |
+
+**What it shows**
+
+* **Solid in every year:**
+  * the learned model beats the hand-built gap model;
+  * VOI lists teach more per person (1.3× to 2.6×) and hold more different species;
+  * calibration never costs ranking quality.
+* **The edge over species commonness needs history.** The learned model beats
+  commonness in 3 of 6 years (2024–2026). With only 4 years of history it never
+  does, in any year. With 7 or more years it does in every year tested. A new
+  region with little history should not expect it at first.
+* **"Weighted quests are found more often" is not a general result.** It held in 3
+  of 6 years; the 2026 result alone overstated it.
+* **Calibration helps in 5 of 6 years.** In 2024 the raw model was already well
+  calibrated (ECE 0.0041) and the map made it slightly worse (0.0076).
+
+**The backtest changed the promotion gate.** The gate first required the learned
+model to beat species commonness *and* the gap model. In 2021–2023 that would have
+failed and sent the app back to the gap score, a model the learned one beats by
+0.08 to 0.12 AUC. The gate now requires beating the gap model, which is what the
+app falls back to. Species commonness is still reported with every run, as a
+reference ([`promotion.py`](../jobs/src/gapquest_jobs/promotion.py)).
 
 ## Further evaluation
 

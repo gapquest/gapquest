@@ -10,6 +10,7 @@ from pathlib import Path
 import polars as pl
 
 from . import learned
+from .backtest import backtest, format_backtest
 from .calibration import calibration_report, format_calibration
 from .compare_rankers import CompareConfig, compare_rankers, format_comparison
 from .evaluate import EvalConfig, add_features, evaluate, format_report
@@ -106,6 +107,8 @@ def refresh(args: argparse.Namespace) -> None:
             t.metrics({"auc": report["revisited"]["scores"][0]["auc"]}, "holdout.learned_gbm")
             t.tags({"gate": "pass" if gate.passed else "fail"})
             model_info = {**model.summary(), "gate": gate.to_dict()}
+            for note in gate.notes:
+                log.info("promotion gate note: %s", note)
             if gate.passed:
                 log.info("promotion gate passed: %s", gate.metrics)
                 example = model.features(add_features(gaps.head(5), records, lat0, params.cell_km))
@@ -172,6 +175,8 @@ def run_evaluate(args: argparse.Namespace) -> None:
         _log_evaluation(t, report, gate)
     print(format_report(report))
     print(f"Promotion gate: {'PASS' if gate.passed else 'FAIL'} {'; '.join(gate.reasons)}")
+    for note in gate.notes:
+        print(f"  note: {note}")
     _write(report, args.out)
 
 
@@ -218,6 +223,28 @@ def run_calibration(args: argparse.Namespace) -> None:
             )
         t.report(report, "report.json")
     print(format_calibration(report))
+    _write(report, args.out)
+
+
+def run_backtest(args: argparse.Namespace) -> None:
+    region = get_region(args.region)
+    records, path = _records(args, region)
+    last = int(records["year"].max())
+    first = args.first_year or int(records["year"].min()) + 4
+    years = list(range(first, last + 1))
+    t = args.tracker
+    with t.run(
+        f"gapquest/{region.slug}/backtest",
+        f"backtest-{first}-{last}",
+        _data_tags(region, path, records),
+    ):
+        report = backtest(records, region, years)
+        t.params({"first_year": first, "last_year": last})
+        for row in report["rows"]:
+            t.metrics({k: v for k, v in row.items() if k != "year"}, step=row["year"])
+        t.metrics({c["claim"]: c["years_held"] / c["years"] for c in report["claims"]}, "held")
+        t.report(report, "report.json")
+    print(format_backtest(report))
     _write(report, args.out)
 
 
@@ -276,6 +303,18 @@ def main(argv: list[str] | None = None) -> None:
     k.add_argument("--test-year", type=int, help="year to test on (default: latest year)")
     k.add_argument("--out", help="write the report as JSON here")
     k.set_defaults(func=run_calibration)
+    b = sub.add_parser(
+        "backtest", parents=[common], help="repeat all offline tests for several hidden years"
+    )
+    b.add_argument("--region", default="us-nj")
+    b.add_argument(
+        "--records", help="records parquet (default: data/sample/<region>/records.parquet)"
+    )
+    b.add_argument(
+        "--first-year", type=int, help="first test year (default: first record year + 4)"
+    )
+    b.add_argument("--out", help="write the report as JSON here")
+    b.set_defaults(func=run_backtest)
     args = parser.parse_args(argv)
     args.tracker = Tracker(enabled=args.track)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
