@@ -1,5 +1,8 @@
 # Architecture
 
+This page shows the first slice. For the full target design (ML/AI, MLOps,
+recommendation method, novelty and stack) see [system-design.md](system-design.md).
+
 ```mermaid
 flowchart LR
   subgraph Sources["Open biodiversity data"]

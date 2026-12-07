@@ -1,0 +1,193 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1640" height="1060" viewBox="0 0 1640 1060" font-family="Helvetica, Arial, sans-serif">
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#333"/></marker></defs>
+<style>.h{paint-order:stroke;stroke-linejoin:round}</style>
+<rect width="1640" height="1060" fill="#ffffff"/>
+<text x="40" y="42" font-size="26" font-weight="700" fill="#1b1b1b">GapQuest — system architecture</text>
+<text x="560" y="42" font-size="15" fill="#555">Recommends the observation that would teach science the most · iOS · Android · Web</text>
+<rect x="40" y="62" width="1210" height="118" rx="10" fill="#eaf4ee" stroke="#1f6f43" stroke-opacity="0.45"/>
+<rect x="70" y="100" width="260" height="62" rx="7" fill="#1f6f43"/>
+<text x="200.0" y="128.0" font-size="14.5" font-weight="700" fill="#fff" text-anchor="middle">Gap map + quest list</text>
+<text x="200.0" y="145.0" font-size="12" fill="#fff" fill-opacity="0.92" text-anchor="middle">MapLibre</text>
+<rect x="360" y="100" width="260" height="62" rx="7" fill="#1f6f43"/>
+<text x="490.0" y="128.0" font-size="14.5" font-weight="700" fill="#fff" text-anchor="middle">Quest details</text>
+<text x="490.0" y="145.0" font-size="12" fill="#fff" fill-opacity="0.92" text-anchor="middle">species, season, why</text>
+<rect x="650" y="100" width="260" height="62" rx="7" fill="#1f6f43"/>
+<text x="780.0" y="128.0" font-size="14.5" font-weight="700" fill="#fff" text-anchor="middle">Camera + submit</text>
+<text x="780.0" y="145.0" font-size="12" fill="#fff" fill-opacity="0.92" text-anchor="middle">or &#x27;searched, not found&#x27;</text>
+<rect x="940" y="100" width="260" height="62" rx="7" fill="#1f6f43"/>
+<text x="1070.0" y="128.0" font-size="14.5" font-weight="700" fill="#fff" text-anchor="middle">Impact profile</text>
+<text x="1070.0" y="145.0" font-size="12" fill="#fff" fill-opacity="0.92" text-anchor="middle">points, gaps closed, papers</text>
+<rect x="40" y="205" width="1210" height="110" rx="10" fill="#e8eef8" stroke="#1f4e8c" stroke-opacity="0.45"/>
+<rect x="60" y="238" width="1170" height="60" rx="7" fill="#1f4e8c"/>
+<text x="645.0" y="265.0" font-size="14.5" font-weight="700" fill="#fff" text-anchor="middle">/v1/quests · /v1/quests/{id} · /v1/sightings · /v1/impact</text>
+<text x="645.0" y="282.0" font-size="12" fill="#fff" fill-opacity="0.92" text-anchor="middle">Redis cache for ranked lists  ·  ML 6 species-ID check on every photo (BioCLIP)  ·  sends verified sightings to iNaturalist</text>
+<path d="M200,164 L200,236" fill="none" stroke="#333" stroke-width="1.6" marker-start="url(#ah)" marker-end="url(#ah)"/>
+<path d="M490,164 L490,236" fill="none" stroke="#333" stroke-width="1.6" marker-start="url(#ah)" marker-end="url(#ah)"/>
+<path d="M780,164 L780,236" fill="none" stroke="#333" stroke-width="1.6" marker-start="url(#ah)" marker-end="url(#ah)"/>
+<path d="M1070,164 L1070,236" fill="none" stroke="#333" stroke-width="1.6" marker-start="url(#ah)" marker-end="url(#ah)"/>
+<text x="1085" y="200" font-size="12" fill="#333" font-style="italic">HTTPS + JSON</text>
+<rect x="40" y="340" width="1210" height="175" rx="10" fill="#f1eaf8" stroke="#6b3fa0" stroke-opacity="0.45"/>
+<rect x="50" y="375" width="170" height="78" rx="7" fill="#6b3fa0"/>
+<text x="135.0" y="403.0" font-size="14.5" font-weight="700" fill="#fff" text-anchor="middle">1 · Candidates</text>
+<text x="135.0" y="420.0" font-size="12" fill="#fff" fill-opacity="0.92" text-anchor="middle">quests within radius</text>
+<text x="135.0" y="435.0" font-size="12" fill="#fff" fill-opacity="0.92" text-anchor="middle">PostGIS</text>
+<rect x="242" y="375" width="170" height="78" rx="7" fill="#6b3fa0"/>
+<text x="327.0" y="403.0" font-size="14.5" font-weight="700" fill="#fff" text-anchor="middle">2 · Predict</text>
+<text x="327.0" y="420.0" font-size="12" fill="#fff" fill-opacity="0.92" text-anchor="middle">ML 2 P(detect)</text>
+<text x="327.0" y="435.0" font-size="12" fill="#fff" fill-opacity="0.92" text-anchor="middle">ML 3 P(complete)</text>
+<path d="M220,414 L240,414" fill="none" stroke="#333" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="434" y="375" width="170" height="78" rx="7" fill="#6b3fa0"/>
+<text x="519.0" y="403.0" font-size="14.5" font-weight="700" fill="#fff" text-anchor="middle">3 · Score</text>
+<text x="519.0" y="420.0" font-size="12" fill="#fff" fill-opacity="0.92" text-anchor="middle">P(complete) ×</text>
+<text x="519.0" y="435.0" font-size="12" fill="#fff" fill-opacity="0.92" text-anchor="middle">information gain</text>
+<path d="M412,414 L432,414" fill="none" stroke="#333" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="626" y="375" width="170" height="78" rx="7" fill="#6b3fa0"/>
+<text x="711.0" y="403.0" font-size="14.5" font-weight="700" fill="#fff" text-anchor="middle">4 · Coordinate</text>
+<text x="711.0" y="420.0" font-size="12" fill="#fff" fill-opacity="0.92" text-anchor="middle">discount quests</text>
+<text x="711.0" y="435.0" font-size="12" fill="#fff" fill-opacity="0.92" text-anchor="middle">others already hold</text>
+<path d="M604,414 L624,414" fill="none" stroke="#333" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="818" y="375" width="170" height="78" rx="7" fill="#6b3fa0"/>
+<text x="903.0" y="403.0" font-size="14.5" font-weight="700" fill="#fff" text-anchor="middle">5 · Diversify</text>
+<text x="903.0" y="420.0" font-size="12" fill="#fff" fill-opacity="0.92" text-anchor="middle">mix cells + taxa</text>
+<text x="903.0" y="435.0" font-size="12" fill="#fff" fill-opacity="0.92" text-anchor="middle">ML 5 bandit slot</text>
+<path d="M796,414 L816,414" fill="none" stroke="#333" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="1010" y="375" width="170" height="78" rx="7" fill="#6b3fa0"/>
+<text x="1095.0" y="403.0" font-size="14.5" font-weight="700" fill="#fff" text-anchor="middle">6 · Explain</text>
+<text x="1095.0" y="420.0" font-size="12" fill="#fff" fill-opacity="0.92" text-anchor="middle">why: value · near</text>
+<text x="1095.0" y="435.0" font-size="12" fill="#fff" fill-opacity="0.92" text-anchor="middle">taste · rare</text>
+<path d="M988,414 L1008,414" fill="none" stroke="#333" stroke-width="1.6" marker-end="url(#ah)"/>
+<path d="M150,300 L150,373" fill="none" stroke="#333" stroke-width="1.6" marker-end="url(#ah)"/>
+<path d="M1100,373 L1100,300" fill="none" stroke="#333" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="40" y="540" width="1210" height="125" rx="10" fill="#e8eef8" stroke="#1f4e8c" stroke-opacity="0.45"/>
+<rect x="60" y="575" width="212" height="72" rx="7" fill="#1f4e8c"/>
+<text x="166.0" y="608.0" font-size="14.5" font-weight="700" fill="#fff" text-anchor="middle">Postgres + PostGIS</text>
+<text x="166.0" y="625.0" font-size="12" fill="#fff" fill-opacity="0.92" text-anchor="middle">quests, cells, users</text>
+<rect x="297" y="575" width="212" height="72" rx="7" fill="#1f4e8c"/>
+<text x="403.0" y="608.0" font-size="14.5" font-weight="700" fill="#fff" text-anchor="middle">Feature tables</text>
+<text x="403.0" y="625.0" font-size="12" fill="#fff" fill-opacity="0.92" text-anchor="middle">person + quest features</text>
+<rect x="534" y="575" width="212" height="72" rx="7" fill="#1f4e8c"/>
+<text x="640.0" y="600.0" font-size="14.5" font-weight="700" fill="#fff" text-anchor="middle">Events log</text>
+<text x="640.0" y="617.0" font-size="12" fill="#fff" fill-opacity="0.92" text-anchor="middle">shown, opened, found,</text>
+<text x="640.0" y="632.0" font-size="12" fill="#fff" fill-opacity="0.92" text-anchor="middle">not found, skipped</text>
+<rect x="771" y="575" width="212" height="72" rx="7" fill="#1f4e8c"/>
+<text x="877.0" y="608.0" font-size="14.5" font-weight="700" fill="#fff" text-anchor="middle">pgvector</text>
+<text x="877.0" y="625.0" font-size="12" fill="#fff" fill-opacity="0.92" text-anchor="middle">taste embeddings (ML 7)</text>
+<rect x="1008" y="575" width="212" height="72" rx="7" fill="#1f4e8c"/>
+<text x="1114.0" y="608.0" font-size="14.5" font-weight="700" fill="#fff" text-anchor="middle">Storage</text>
+<text x="1114.0" y="625.0" font-size="12" fill="#fff" fill-opacity="0.92" text-anchor="middle">photos, dated snapshots</text>
+<path d="M612,300 L612,573" fill="none" stroke="#333" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#ah)"/>
+<text x="618" y="530" font-size="12" fill="#333" font-style="italic"></text>
+<path d="M534,611 L511,611" fill="none" stroke="#333" stroke-width="1.6" marker-end="url(#ah)"/>
+<path d="M150,573 L150,455" fill="none" stroke="#333" stroke-width="1.6" marker-end="url(#ah)"/>
+<path d="M380,573 L380,455" fill="none" stroke="#333" stroke-width="1.6" marker-end="url(#ah)"/>
+<path d="M877,573 L877,455" fill="none" stroke="#333" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="40" y="690" width="1210" height="115" rx="10" fill="#e8eef8" stroke="#1f4e8c" stroke-opacity="0.45"/>
+<rect x="60" y="727" width="180" height="62" rx="7" fill="#1f4e8c"/>
+<text x="150.0" y="755.0" font-size="14.5" font-weight="700" fill="#fff" text-anchor="middle">Citation tracker</text>
+<text x="150.0" y="772.0" font-size="12" fill="#fff" fill-opacity="0.92" text-anchor="middle">papers citing our data</text>
+<rect x="260" y="727" width="180" height="62" rx="7" fill="#1f4e8c"/>
+<text x="350.0" y="755.0" font-size="14.5" font-weight="700" fill="#fff" text-anchor="middle">Build quests</text>
+<text x="350.0" y="772.0" font-size="12" fill="#fff" fill-opacity="0.92" text-anchor="middle">top gaps per cell</text>
+<path d="M258,758 L242,758" fill="none" stroke="#333" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="460" y="727" width="180" height="62" rx="7" fill="#6b3fa0"/>
+<text x="550.0" y="755.0" font-size="14.5" font-weight="700" fill="#fff" text-anchor="middle">ML 1 · Gap model</text>
+<text x="550.0" y="772.0" font-size="12" fill="#fff" fill-opacity="0.92" text-anchor="middle">P(present, unrecorded)</text>
+<path d="M458,758 L442,758" fill="none" stroke="#333" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="660" y="727" width="180" height="62" rx="7" fill="#1f4e8c"/>
+<text x="750.0" y="755.0" font-size="14.5" font-weight="700" fill="#fff" text-anchor="middle">Snap to 1 km grid</text>
+<text x="750.0" y="772.0" font-size="12" fill="#fff" fill-opacity="0.92" text-anchor="middle">survey effort per cell</text>
+<path d="M658,758 L642,758" fill="none" stroke="#333" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="860" y="727" width="180" height="62" rx="7" fill="#c8691c"/>
+<text x="950.0" y="755.0" font-size="14.5" font-weight="700" fill="#fff" text-anchor="middle">Validate</text>
+<text x="950.0" y="772.0" font-size="12" fill="#fff" fill-opacity="0.92" text-anchor="middle">Pandera checks</text>
+<path d="M858,758 L842,758" fill="none" stroke="#333" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="1060" y="727" width="180" height="62" rx="7" fill="#1f4e8c"/>
+<text x="1150.0" y="755.0" font-size="14.5" font-weight="700" fill="#fff" text-anchor="middle">Ingest</text>
+<text x="1150.0" y="772.0" font-size="12" fill="#fff" fill-opacity="0.92" text-anchor="middle">new records since last run</text>
+<path d="M1058,758 L1042,758" fill="none" stroke="#333" stroke-width="1.6" marker-end="url(#ah)"/>
+<path d="M150,725 L150,649" fill="none" stroke="#333" stroke-width="1.6" marker-end="url(#ah)"/>
+<path d="M330,725 L240,649" fill="none" stroke="#333" stroke-width="1.6" marker-end="url(#ah)"/>
+<path d="M1150,725 L1150,649" fill="none" stroke="#333" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#ah)"/>
+<rect x="40" y="830" width="1210" height="110" rx="10" fill="#efefef" stroke="#4a4a4a" stroke-opacity="0.45"/>
+<rect x="60" y="864" width="212" height="60" rx="7" fill="#4a4a4a"/>
+<text x="166.0" y="891.0" font-size="14.5" font-weight="700" fill="#fff" text-anchor="middle">GBIF Literature API</text>
+<text x="166.0" y="908.0" font-size="12" fill="#fff" fill-opacity="0.92" text-anchor="middle">who cites the data</text>
+<rect x="297" y="864" width="212" height="60" rx="7" fill="#4a4a4a"/>
+<text x="403.0" y="891.0" font-size="14.5" font-weight="700" fill="#fff" text-anchor="middle">Land cover + elevation</text>
+<text x="403.0" y="908.0" font-size="12" fill="#fff" fill-opacity="0.92" text-anchor="middle">NLCD, USGS</text>
+<rect x="534" y="864" width="212" height="60" rx="7" fill="#4a4a4a"/>
+<text x="640.0" y="891.0" font-size="14.5" font-weight="700" fill="#fff" text-anchor="middle">eBird API</text>
+<text x="640.0" y="908.0" font-size="12" fill="#fff" fill-opacity="0.92" text-anchor="middle">bird checklists</text>
+<rect x="771" y="864" width="212" height="60" rx="7" fill="#4a4a4a"/>
+<text x="877.0" y="891.0" font-size="14.5" font-weight="700" fill="#fff" text-anchor="middle">iNaturalist API</text>
+<text x="877.0" y="908.0" font-size="12" fill="#fff" fill-opacity="0.92" text-anchor="middle">community photos</text>
+<rect x="1008" y="864" width="212" height="60" rx="7" fill="#4a4a4a"/>
+<text x="1114.0" y="891.0" font-size="14.5" font-weight="700" fill="#fff" text-anchor="middle">GBIF occurrences</text>
+<text x="1114.0" y="908.0" font-size="12" fill="#fff" fill-opacity="0.92" text-anchor="middle">billions of records</text>
+<path d="M150,862 L150,791" fill="none" stroke="#333" stroke-width="1.6" marker-end="url(#ah)"/>
+<path d="M485,862 L485,791" fill="none" stroke="#333" stroke-width="1.6" marker-end="url(#ah)"/>
+<path d="M700,862 L1080,791" fill="none" stroke="#333" stroke-width="1.6" marker-end="url(#ah)"/>
+<path d="M1150,862 L1150,791" fill="none" stroke="#333" stroke-width="1.6" marker-end="url(#ah)"/>
+<path d="M985,894 L1006,894" fill="none" stroke="#333" stroke-width="1.6" marker-end="url(#ah)"/>
+<text x="938" y="950" font-size="12" fill="#333" font-style="italic">research grade → GBIF</text>
+<path d="M60,268 L24,268 L24,1000 L877,1000 L877,926" fill="none" stroke="#333" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="1290" y="62" width="330" height="878" rx="10" fill="#fbf0e6" stroke="#c8691c" stroke-opacity="0.45"/>
+<rect x="1315" y="100" width="270" height="62" rx="7" fill="#c8691c"/>
+<text x="1450.0" y="128.0" font-size="14.5" font-weight="700" fill="#fff" text-anchor="middle">Weekly training</text>
+<text x="1450.0" y="145.0" font-size="12" fill="#fff" fill-opacity="0.92" text-anchor="middle">LightGBM · fixed seeds</text>
+<rect x="1315" y="185" width="270" height="62" rx="7" fill="#c8691c"/>
+<text x="1450.0" y="213.0" font-size="14.5" font-weight="700" fill="#fff" text-anchor="middle">Offline evaluation</text>
+<text x="1450.0" y="230.0" font-size="12" fill="#fff" fill-opacity="0.92" text-anchor="middle">must beat the champion</text>
+<rect x="1315" y="270" width="270" height="62" rx="7" fill="#c8691c"/>
+<text x="1450.0" y="298.0" font-size="14.5" font-weight="700" fill="#fff" text-anchor="middle">MLflow</text>
+<text x="1450.0" y="315.0" font-size="12" fill="#fff" fill-opacity="0.92" text-anchor="middle">tracking + model registry</text>
+<rect x="1315" y="355" width="270" height="62" rx="7" fill="#c8691c"/>
+<text x="1450.0" y="383.0" font-size="14.5" font-weight="700" fill="#fff" text-anchor="middle">Online test</text>
+<text x="1450.0" y="400.0" font-size="12" fill="#fff" fill-opacity="0.92" text-anchor="middle">10% interleaving</text>
+<rect x="1315" y="440" width="270" height="62" rx="7" fill="#c8691c"/>
+<text x="1450.0" y="468.0" font-size="14.5" font-weight="700" fill="#fff" text-anchor="middle">Monitoring</text>
+<text x="1450.0" y="485.0" font-size="12" fill="#fff" fill-opacity="0.92" text-anchor="middle">Evidently · Sentry · PostHog</text>
+<rect x="1315" y="560" width="270" height="62" rx="7" fill="#c8691c"/>
+<text x="1450.0" y="588.0" font-size="14.5" font-weight="700" fill="#fff" text-anchor="middle">Data versioning</text>
+<text x="1450.0" y="605.0" font-size="12" fill="#fff" fill-opacity="0.92" text-anchor="middle">dated Parquet + run IDs</text>
+<rect x="1315" y="645" width="270" height="62" rx="7" fill="#c8691c"/>
+<text x="1450.0" y="673.0" font-size="14.5" font-weight="700" fill="#fff" text-anchor="middle">CI/CD</text>
+<text x="1450.0" y="690.0" font-size="12" fill="#fff" fill-opacity="0.92" text-anchor="middle">GitHub Actions: tests, lint</text>
+<rect x="1315" y="730" width="270" height="62" rx="7" fill="#c8691c"/>
+<text x="1450.0" y="758.0" font-size="14.5" font-weight="700" fill="#fff" text-anchor="middle">EAS Build + Submit</text>
+<text x="1450.0" y="775.0" font-size="12" fill="#fff" fill-opacity="0.92" text-anchor="middle">App Store · Play Store</text>
+<path d="M1450,164 L1450,183" fill="none" stroke="#333" stroke-width="1.6" marker-end="url(#ah)"/>
+<path d="M1450,249 L1450,268" fill="none" stroke="#333" stroke-width="1.6" marker-end="url(#ah)"/>
+<path d="M1450,334 L1450,353" fill="none" stroke="#333" stroke-width="1.6" marker-end="url(#ah)"/>
+<path d="M1450,419 L1450,438" fill="none" stroke="#333" stroke-width="1.6" marker-end="url(#ah)"/>
+<path d="M1587,471 L1598,471 L1598,131 L1589,131" fill="none" stroke="#333" stroke-width="1.6" marker-end="url(#ah)"/>
+<text x="1611" y="300" font-size="12" fill="#333" font-style="italic" transform="rotate(90 1611 300)" text-anchor="middle">drift or decay → retrain</text>
+<path d="M1222,611 L1278,611 L1278,131 L1313,131" fill="none" stroke="#333" stroke-width="1.6" marker-end="url(#ah)"/>
+<text x="1192" y="676" font-size="11.5" fill="#333" font-style="italic"></text>
+<path d="M1313,301 L1262,301 L1262,414 L1182,414" fill="none" stroke="#333" stroke-width="1.6" marker-end="url(#ah)"/>
+<text x="1272" y="570" font-size="11.5" fill="#333" font-style="italic" text-anchor="end">features</text>
+<text x="1315" y="830" font-size="14" font-weight="700" fill="#333">Key</text>
+<rect x="1315" y="845" width="14" height="12" rx="2" fill="#1f6f43"/><text x="1336" y="856" font-size="12.5" fill="#333">App</text>
+<rect x="1315" y="863" width="14" height="12" rx="2" fill="#1f4e8c"/><text x="1336" y="874" font-size="12.5" fill="#333">Data + API</text>
+<rect x="1315" y="881" width="14" height="12" rx="2" fill="#6b3fa0"/><text x="1336" y="892" font-size="12.5" fill="#333">ML / AI</text>
+<rect x="1315" y="899" width="14" height="12" rx="2" fill="#c8691c"/><text x="1336" y="910" font-size="12.5" fill="#333">MLOps</text>
+<rect x="1315" y="917" width="14" height="12" rx="2" fill="#4a4a4a"/><text x="1336" y="928" font-size="12.5" fill="#333">External</text>
+<text x="1450" y="857" font-size="12" fill="#333">— data flow</text>
+<path d="M1450,875 L1490,875" stroke="#333" stroke-width="1.6" stroke-dasharray="6 4"/><text x="1496" y="879" font-size="12" fill="#333">async</text>
+<text class="h" stroke="#eaf4ee" stroke-width="7" x="54" y="84" font-size="15" font-weight="700" fill="#1f6f43">1 · App — Expo + React Native + TypeScript (one codebase → App Store, Play Store, Web)</text>
+<text class="h" stroke="#e8eef8" stroke-width="7" x="54" y="227" font-size="15" font-weight="700" fill="#1f4e8c">2 · API — FastAPI (Python) on Fly.io</text>
+<text class="h" stroke="#f1eaf8" stroke-width="7" x="54" y="362" font-size="15" font-weight="700" fill="#6b3fa0">3 · Recommendation engine (ML/AI) — maximises expected new knowledge, not clicks</text>
+<text class="h" stroke="#f1eaf8" stroke-width="6" x="60" y="490" font-size="13" fill="#3b2159">value(person, quest) = P(complete) × expected information gain( gap probability, P(detect) ) × coordination discount</text>
+<text class="h" stroke="#f1eaf8" stroke-width="6" x="60" y="507" font-size="12" fill="#3b2159">Counts both outcomes: a find confirms a gap; a search that finds nothing is an absence record. Code: ml/src/gapquest_ml/voi.py</text>
+<text class="h" stroke="#fff" stroke-width="5" x="156" y="340" font-size="12" fill="#333" font-style="italic" text-anchor="start">request</text>
+<text class="h" stroke="#fff" stroke-width="5" x="1106" y="340" font-size="12" fill="#333" font-style="italic" text-anchor="start">ranked quests</text>
+<text class="h" stroke="#e8eef8" stroke-width="7" x="54" y="562" font-size="15" font-weight="700" fill="#1f4e8c">4 · Data — Supabase (Postgres)</text>
+<text class="h" stroke="#e8eef8" stroke-width="5" x="618" y="568" font-size="11.5" fill="#333" font-style="italic">app events</text>
+<text class="h" stroke="#e8eef8" stroke-width="7" x="54" y="712" font-size="15" font-weight="700" fill="#1f4e8c">5 · Nightly pipeline — Python + Polars, scheduled by GitHub Actions</text>
+<text class="h" stroke="#fff" stroke-width="5" x="292" y="681" font-size="12" fill="#333" font-style="italic" text-anchor="start">quests</text>
+<text class="h" stroke="#fff" stroke-width="5" x="1156" y="690" font-size="12" fill="#333" font-style="italic" text-anchor="start">snapshot</text>
+<text class="h" stroke="#efefef" stroke-width="7" x="54" y="852" font-size="15" font-weight="700" fill="#4a4a4a">6 · Open data sources (free)</text>
+<text class="h" stroke="#fff" stroke-width="5" x="40" y="1020" font-size="12" fill="#333" font-style="italic" text-anchor="start">verified sightings go to the person&#x27;s own iNaturalist account, then to GBIF — the loop closes</text>
+<text class="h" stroke="#fbf0e6" stroke-width="7" x="1304" y="84" font-size="15" font-weight="700" fill="#c8691c">7 · MLOps</text>
+<text class="h" stroke="#fff" stroke-width="5" x="1222" y="407" font-size="11.5" fill="#333" font-style="italic" text-anchor="middle">champion</text>
+</svg>

@@ -1,0 +1,260 @@
+# GapQuest system design
+
+This document covers what GapQuest is built with, where machine learning (ML) and AI are
+used, where MLOps fits, how recommendations work, and what is new about the approach.
+
+**In one sentence:** GapQuest recommends, to each person, the nature observation that
+would teach science the most, counting both "found it" and "searched and didn't find
+it", while making sure people don't crowd onto the same gap.
+
+---
+
+## 1. Technology stack
+
+| Layer | Technology | Why this choice |
+|---|---|---|
+| Mobile + web app | **Expo + React Native + TypeScript**, Expo Router | One codebase for the App Store, Play Store and web |
+| Maps | **MapLibre** (native and web), OpenFreeMap tiles | Free and open source, no per-request fees |
+| App builds and releases | **EAS Build + EAS Submit**, EAS Update | Builds and publishes to both stores from the command line |
+| API | **Python 3.12 + FastAPI + Pydantic** | Same language as the ML code, auto-generated API docs |
+| Database | **Supabase Postgres + PostGIS** | Location queries ("quests within 25 km"), plus auth and storage in one service |
+| Vectors | **pgvector** (inside the same Postgres) | Taste embeddings without a separate vector database |
+| Auth | **Supabase Auth** + iNaturalist OAuth | Users' sightings go into their own iNaturalist accounts |
+| Photo storage | **Supabase Storage** (S3-compatible) | Temporary photo copies and ML artifacts |
+| Cache | **Redis** (Upstash) | Cached ranked quest lists per map tile |
+| Data jobs | **Python + Polars + httpx**, run by **GitHub Actions** cron | Fast dataframes, free scheduler to start |
+| Gap model | Bayesian occupancy-style model (NumPy/Polars), later + habitat covariates | Explainable and publishable |
+| Ranker | Weighted baseline → **LightGBM** (LambdaRank and completion classifier) | Strong on small tabular data, fast to serve |
+| Exploration | **Thompson sampling** contextual bandit | Learns what new users like without hurting science value |
+| Species ID helper | **BioCLIP** (open model) on the server + iNaturalist suggestions after upload | Checks the photo matches the quest |
+| Experiment tracking | **MLflow** (tracking + model registry) | Every model version, metric and dataset is recorded: the paper's evidence |
+| Data checks | **Pandera** | Stops bad GBIF pulls before they reach users |
+| Monitoring | **Evidently** (data/model drift), **Sentry** (errors), **PostHog** (product events) | Catches drift, crashes and engagement drops |
+| Hosting | **Fly.io** (API + MLflow server), Supabase, Upstash | Free or low-cost tiers |
+| CI/CD | **GitHub Actions** | Tests, lint, data refresh, training, model promotion gate |
+| Python tooling | uv, pytest, ruff | One lockfile for the workspace |
+
+---
+
+## 2. Full architecture
+
+Colour key: **green** = app, **blue** = data and API, **purple** = ML/AI, **orange** = MLOps, **grey** = external open data.
+
+![GapQuest system architecture](diagrams/architecture.png)
+
+Source: [diagrams/architecture.py](diagrams/architecture.py) draws [architecture.svg](diagrams/architecture.svg).
+
+**How to read it:** read the layers from the bottom up. Each night, open data (layer 6)
+flows through the pipeline (5) into Supabase (4). When a person opens the app (1), the
+API (2) asks the recommendation engine (3) to rank quests for them, and their actions flow
+back as events that train the next model. Sightings return to GBIF through iNaturalist,
+which closes the loop.
+
+---
+
+## 3. Where ML/AI is needed (and where it isn't)
+
+| # | Component | Question it answers | Method | Phase |
+|---|---|---|---|---|
+| ML 1 | **Gap model** | Is species *s* probably in cell *c* but unrecorded? | Bayesian occupancy-style model over neighbouring cells and survey effort ([gap-scoring.md](gap-scoring.md)); later adds habitat covariates (land cover, elevation, season) with a spatial gradient-boosted model | Built ✅, covariates in month 4 |
+| ML 2 | **Detectability model** | If the species is there, would *this person* find and photograph it? | Logistic / LightGBM model on person × taxon group × season × past success | Month 4 |
+| ML 3 | **Completion model** | Will this person actually go and do this quest? | LightGBM classifier on distance, time of day, weather, past behaviour, taste | Month 4 |
+| ML 4 | **Ranker** | In what order should quests be shown? | Value-of-information score (section 4), then LightGBM LambdaRank tuned on it | Baseline built ✅, learned in month 5 |
+| ML 5 | **Exploration** | What does a new person like? | Thompson sampling bandit over taxon groups and distances | Month 5 |
+| ML 6 | **Species ID check** | Does the photo show the quest's species? | BioCLIP zero-shot on the server, then iNaturalist's own suggestions after upload | Month 3 |
+| ML 7 | **Taste embeddings** | Which other species would this person enjoy? | Person and species vectors learned from completions, stored in pgvector | Month 5 |
+| AI 8 | **Quest field tips** (optional) | "Look on milkweed leaves near the creek in July" | LLM writes short tips **only** from structured facts (season, habitat, host plant); never invents records | Later |
+
+**No ML needed:** sign-in, maps, points and badges, citation tracking (exact dataset
+lookups), and photo upload. Simple rules are cheaper and easier to trust there.
+
+---
+
+## 4. How recommendation works
+
+### The idea
+
+Most recommenders maximise clicks. GapQuest maximises **expected new scientific
+knowledge per person**, then keeps it fun.
+
+For person *u* and quest *q* (species *s* in cell *c*):
+
+```
+value(u, q) = P(u completes q)                          ← completion model (ML 3)
+            × InfoGain( gap(s,c), P(u detects s) )      ← gap model (ML 1) + detectability (ML 2)
+            × coordination discount for others on q
+```
+
+**Information gain** ([`ml/src/gapquest_ml/voi.py`](../ml/src/gapquest_ml/voi.py)) is
+the expected drop in uncertainty about "is *s* in *c*?". It counts **both outcomes**:
+
+* **Found it:** the gap is confirmed. A new species-in-cell record.
+* **Searched, didn't find it:** the gap probability drops. This is a recorded
+  *non-detection* (an absence record), which occupancy models need and citizen
+  science almost never collects.
+
+So a quest is worth most when the answer is genuinely uncertain *and* the person is
+likely to spot the species if it is there. Quests where the answer is already known
+are worth nothing, however close they are.
+
+### Step by step
+
+![How a recommendation is made](diagrams/recommendation-flow.png)
+
+<details><summary>Mermaid source</summary>
+
+```mermaid
+flowchart TB
+  classDef ml fill:#6b3fa0,stroke:#3b2159,color:#fff
+  classDef data fill:#1f4e8c,stroke:#0f2a4d,color:#fff
+  classDef product fill:#1f6f43,stroke:#0f3d24,color:#fff
+
+  A[Person opens app<br/>location, favourite taxa]:::product --> B[1 · Candidates<br/>PostGIS: quests within radius]:::data
+  B --> C[2 · Features<br/>gap, distance, taxon, season,<br/>person history, weather]:::data
+  C --> D[[3 · Predict<br/>P complete · P detect]]:::ml
+  D --> E[[4 · Score<br/>value = P complete × info gain]]:::ml
+  E --> F[[5 · Coordinate<br/>discount quests others hold]]:::ml
+  F --> G[[6 · Diversify + explore<br/>mix cells, taxa; bandit slot]]:::ml
+  G --> H[7 · Explain<br/>why: value, near, taste, rare]:::product
+  H --> I[Ranked quests on map]:::product
+  I -- shown, opened, done,<br/>not found, skipped --> J[(Events)]:::data
+  J -- weekly retrain --> D
+  J -- nightly --> K[[Gap model update<br/>finds and non-finds]]:::ml
+  K --> B
+```
+
+</details>
+
+1. **Candidates.** PostGIS returns open quests within the person's radius (about 500).
+2. **Features.** Gap probability, distance, taxon group, season fit, the person's past
+   completions and finds, and weather.
+3. **Predict.** The completion model and the detectability model give two probabilities.
+   Until enough events exist, the current weighted baseline stands in for them.
+4. **Score.** `value = P(complete) × info gain`. This is the scientific objective.
+5. **Coordinate.** If other people already hold the same quest, their likely visits are
+   applied first (`coordinated_info_gain`), so the crowd spreads out over many gaps.
+6. **Diversify and explore.** Greedy selection avoids five quests in one cell; one slot
+   in ten is chosen by Thompson sampling to learn new tastes.
+7. **Explain.** Every quest keeps a one-word `why` shown in the app.
+8. **Learn.** Every outcome is logged. Finds and non-finds update the gap model
+   overnight; completions retrain the personal models weekly.
+
+---
+
+## 5. What is new (the research contribution)
+
+**Closest prior work, to cite honestly:**
+* **Avicaching** (Xue et al., Cornell, AAMAS 2016) gave eBird birders points for
+  visiting under-sampled *locations*. That was birds only, used one score per location
+  for everyone, and was a time-limited study.
+* **eBird Targets** and iNaturalist's "species you haven't seen" lists recommend for the
+  person's own life list, not for science's gaps.
+* **Adaptive sampling** and active learning for species distribution models have been
+  studied for professional surveys, not for personal recommendations.
+
+**What GapQuest adds:**
+
+| # | Contribution | Why it is new | How we will measure it |
+|---|---|---|---|
+| N1 | **Value-of-information recommender** for citizen science | Ranks by expected information gain about species-in-cell occupancy, not clicks or location effort | Information gained per recommendation vs. distance-only, effort-only and Avicaching-style baselines |
+| N2 | **Personal detectability** in the objective | Uses imperfect detection from ecology (occupancy models) *per person*, so a beetle expert gets beetle gaps | Calibration of P(detect); lift in confirmed finds |
+| N3 | **Non-detection quests** | Turns "searched and didn't find" into structured absence data with effort, which opportunistic apps lack | Number of absence records; gain in occupancy-model accuracy (AUC) with them |
+| N4 | **Multi-user coordination** | Discounts quests others hold, so the crowd covers more gaps instead of herding | Distinct cells and species covered per 100 quests, A/B against no coordination |
+| N5 | **Closed impact loop** | Tracks each sighting through GBIF downloads to the papers that cite them | Records → downloads → citing papers per user, shown in the app |
+| N6 | **All taxa, every region, open source** | Species-level quests for plants, insects, fungi and birds; any region GBIF covers | Regions live; external contributors |
+
+**Paper plan:** "Recommending Observations by Value of Information: Personalised,
+Detection-Aware Quests for Citizen Science." Offline results (spatial-temporal hold-out
+on New Jersey) first, then a field pilot with one park or university. Venues: *Methods
+in Ecology and Evolution*, *Ecological Informatics*, or a KDD / RecSys applied track.
+
+---
+
+## 6. MLOps
+
+![MLOps lifecycle](diagrams/mlops.png)
+
+<details><summary>Mermaid source</summary>
+
+```mermaid
+flowchart TB
+  classDef ops fill:#c8691c,stroke:#6e3a10,color:#fff
+  classDef ml fill:#6b3fa0,stroke:#3b2159,color:#fff
+  classDef data fill:#1f4e8c,stroke:#0f2a4d,color:#fff
+
+  A[Ingest GBIF + events]:::data --> B{{Validate<br/>Pandera}}:::ops
+  B -- fail --> X[Stop + alert,<br/>keep yesterday's quests]:::ops
+  B -- pass --> C[(Versioned snapshot<br/>dated Parquet)]:::ops
+  C --> D[Build features]:::data
+  D --> E[[Train]]:::ml
+  E --> F[(MLflow run<br/>params, metrics, data version)]:::ops
+  F --> G{{Gate: beats champion<br/>offline?}}:::ops
+  G -- no --> H[Keep champion]:::ops
+  G -- yes --> I[Registry: challenger]:::ops
+  I --> J{{Online test<br/>10% interleaving}}:::ops
+  J -- wins --> K[Promote to champion]:::ops
+  J -- loses --> H
+  K --> L[API loads champion<br/>baseline as fallback]:::ml
+  L --> M{{Monitor<br/>drift, latency, completion rate}}:::ops
+  M -- drift or decay --> E
+```
+
+</details>
+
+| Stage | What happens | Tool |
+|---|---|---|
+| Data validation | Schema, coordinate ranges, record counts within ±50% of last run, no duplicate IDs | Pandera, in `jobs/` |
+| Data versioning | Each run writes a dated Parquet snapshot; every model logs which snapshot it used | Supabase Storage, MLflow tags |
+| Event logging | `impression`, `open`, `start`, `found`, `not_found`, `skip` with quest, person, time and rank position | Postgres `events` table |
+| Feature pipeline | Nightly SQL/Polars job builds person and quest features; same code for training and serving | `ml/features.py` (planned) |
+| Training | Weekly GitHub Actions job; fixed seeds | LightGBM |
+| Tracking | Every run: parameters, metrics, data version, git commit | MLflow server on Fly.io (Postgres backend, Storage artifacts) |
+| Offline evaluation | Gap model: hide the latest year, measure AUC and precision@k of new records. Ranker: NDCG@10 and information gain per recommendation, on time-split events | `ml/eval.py` (planned) |
+| Promotion gate | A model is promoted only if it beats the champion on offline metrics, then wins an online interleaving test | GitHub Actions + MLflow aliases `champion` / `challenger` |
+| Serving | API loads the `champion` model at startup; if loading fails it falls back to the weighted baseline | FastAPI |
+| Monitoring | Feature and prediction drift, completion rate, API latency, app crashes | Evidently, PostHog, Sentry |
+| Reproducibility | uv lockfile, pinned data snapshot, MLflow run ID in each API response header | uv, MLflow |
+
+---
+
+## 7. Impact tracking (evidence of use)
+
+![Impact tracking loop](diagrams/impact-loop.png)
+
+<details><summary>Mermaid source</summary>
+
+```mermaid
+sequenceDiagram
+  participant U as Person
+  participant App as GapQuest app
+  participant iN as iNaturalist
+  participant G as GBIF
+  participant R as Researcher
+  participant J as Nightly job
+
+  U->>App: Completes quest, takes photo
+  App->>iN: Uploads observation (person's own account)
+  iN->>G: Research-grade record joins GBIF dataset
+  R->>G: Downloads data (gets a DOI)
+  R->>R: Publishes paper citing the download DOI
+  J->>G: Literature API: which papers cite downloads with our records?
+  J->>App: Updates impact profile and project dashboard
+```
+
+</details>
+
+The public **impact dashboard** (records added, gaps closed, absence records, downloads,
+citing papers) is the measurable proof that the project is used by science.
+
+---
+
+## 8. Build plan with ML and MLOps
+
+| When | Product | ML / AI | MLOps |
+|---|---|---|---|
+| Done | Map + list app, quests API | Gap model, weighted ranker, information-gain module | CI, daily data refresh |
+| Month 2 | Supabase storage, sign-in, favourite taxa | — | Pandera checks, dated snapshots, events table |
+| Month 3 | Camera, iNaturalist upload, "searched, not found" button | BioCLIP species check | MLflow server, gap-model hold-out evaluation |
+| Month 4 | Impact profile, citation tracker | Habitat covariates, detectability + completion models | Weekly training, promotion gate |
+| Month 5 | Store releases (EAS), pilot partner | Value-of-information ranking live, coordination, bandit, embeddings | Interleaving test, Evidently, Sentry, PostHog |
+| Month 6 | Second region | LambdaRank tuned on information gain | Drift-triggered retraining; results written up for the paper |

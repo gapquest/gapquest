@@ -36,7 +36,10 @@ flowchart LR
   M -. new sightings .-> GBIF
 ```
 
+![GapQuest architecture](docs/diagrams/architecture.png)
+
 Full diagram and design notes: [docs/architecture.md](docs/architecture.md).
+ML/AI, MLOps, the recommendation method and what is new: [docs/system-design.md](docs/system-design.md).
 
 The first region is **New Jersey, USA**.
 
@@ -92,6 +95,7 @@ Interactive docs at `/docs` when the API is running.
 - [ ] Supabase storage and PostGIS queries
 - [ ] Sign-in, favourite taxa, quest completion through iNaturalist
 - [ ] Hold-out evaluation of the gap model
+- [x] Value-of-information scoring module (`ml/src/gapquest_ml/voi.py`)
 - [ ] Learned ranker (LightGBM + MLflow)
 - [ ] AI helpers: similar-species image embeddings, pgvector matching, species-ID helper
 
