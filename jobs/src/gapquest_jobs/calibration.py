@@ -1,0 +1,220 @@
+"""Calibration of `p_find`: make "18%" mean 18%.
+
+The ranker comparison showed that the learned model's probabilities were too high
+for the quests the information-gain ranker picks (18.5% predicted, 11.7% found).
+Two reasons: picking the highest predictions also picks the ones that are too high,
+and each year differs a little from the one the model learned from.
+
+Fix: learn a map from the model's score to the observed rate on a year the model
+did not train on. Two standard maps are compared:
+
+* isotonic regression: any increasing step function (flexible, can overfit);
+* Platt scaling: a logistic regression on the score's log-odds (smooth, 2 numbers).
+
+Both are increasing, so they keep the model's order of pairs; only the numbers
+change (isotonic may tie close neighbours).
+
+Result on New Jersey 2026: training a model one year older and calibrating it
+loses more ranking quality than calibration gains. Best is the newest model with
+the map learned from the previous model's errors on the latest year, which is
+what production does (see `predict.py`).
+
+The experiment (`calibration_report`) tests every option on a hidden year Y:
+
+* `current`: model trained on Y-1, no calibration (what the app served before);
+* `older_raw`: model trained on Y-2, no calibration;
+* `isotonic`, `platt`: model trained on Y-2, map learned on Y-1;
+* `current_isotonic`, `current_platt`: model trained on Y-1, with the map learned
+  from the Y-2 model's errors on Y-1 (assumes the errors repeat year to year).
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+
+import numpy as np
+import polars as pl
+from sklearn.isotonic import IsotonicRegression
+from sklearn.linear_model import LogisticRegression
+
+from . import learned
+from .evaluate import add_features, label_pairs, roc_auc
+from .gaps import GapParams, score_gaps
+
+EPS = 1e-6
+
+
+def _logit(p: np.ndarray) -> np.ndarray:
+    p = np.clip(p, EPS, 1 - EPS)
+    return np.log(p / (1 - p))
+
+
+@dataclass
+class Calibrator:
+    method: str
+    model: object
+
+    def apply(self, scores) -> np.ndarray:
+        s = np.asarray(scores, dtype=float)
+        if self.method == "isotonic":
+            return self.model.predict(s)
+        return self.model.predict_proba(_logit(s).reshape(-1, 1))[:, 1]
+
+
+def fit_calibrator(scores, labels, method: str = "platt") -> Calibrator:
+    s = np.asarray(scores, dtype=float)
+    y = np.asarray(labels, dtype=int)
+    if method == "isotonic":
+        model = IsotonicRegression(y_min=0.0, y_max=1.0, out_of_bounds="clip").fit(s, y)
+    elif method == "platt":
+        model = LogisticRegression(C=1e6, max_iter=1000).fit(_logit(s).reshape(-1, 1), y)
+    else:
+        raise ValueError(f"unknown calibration method {method!r}")
+    return Calibrator(method, model)
+
+
+def brier(p, y) -> float:
+    p, y = np.asarray(p, dtype=float), np.asarray(y, dtype=float)
+    return float(np.mean((p - y) ** 2))
+
+
+def log_loss(p, y) -> float:
+    p = np.clip(np.asarray(p, dtype=float), EPS, 1 - EPS)
+    y = np.asarray(y, dtype=float)
+    return float(-np.mean(y * np.log(p) + (1 - y) * np.log(1 - p)))
+
+
+def reliability(p, y, bins: int = 10) -> list[dict]:
+    """Equal-count bins of the prediction: mean predicted vs observed rate."""
+    p, y = np.asarray(p, dtype=float), np.asarray(y, dtype=float)
+    order = np.argsort(p, kind="stable")
+    rows = []
+    for chunk in np.array_split(order, bins):
+        if len(chunk):
+            rows.append(
+                {
+                    "n": int(len(chunk)),
+                    "predicted": float(p[chunk].mean()),
+                    "observed": float(y[chunk].mean()),
+                }
+            )
+    return rows
+
+
+def ece(p, y, bins: int = 10) -> float:
+    """Expected calibration error: count-weighted gap between predicted and observed."""
+    rows = reliability(p, y, bins)
+    n = sum(r["n"] for r in rows)
+    return sum(r["n"] * abs(r["predicted"] - r["observed"]) for r in rows) / n
+
+
+def top_check(p, y, k: int) -> dict:
+    """The selection check: for the k highest predictions, predicted vs found."""
+    p, y = np.asarray(p, dtype=float), np.asarray(y, dtype=float)
+    top = np.argsort(-p, kind="stable")[:k]
+    return {"k": k, "predicted": float(p[top].mean()), "observed": float(y[top].mean())}
+
+
+def labelled_pairs(
+    records: pl.DataFrame,
+    label_year: int,
+    lat0: float,
+    params: GapParams,
+    min_label_effort: int,
+) -> pl.DataFrame:
+    """Pairs scored from records before `label_year`, with features and labels from
+    `label_year`, in cells revisited that year."""
+    before = records.filter(pl.col("year") < label_year)
+    pairs = label_pairs(
+        score_gaps(before, lat0, params),
+        records.filter(pl.col("year") == label_year),
+        lat0,
+        params.cell_km,
+    ).filter(pl.col("holdout_effort") >= min_label_effort)
+    return add_features(pairs, before, lat0, params.cell_km).sort("species_key", "cx", "cy")
+
+
+def _gbm(models: learned.LearnedGapModels, pairs: pl.DataFrame) -> np.ndarray:
+    return models.predict(pairs)["learned_gbm"].to_numpy()
+
+
+def calibration_report(
+    records: pl.DataFrame,
+    lat0: float,
+    test_year: int,
+    params: GapParams | None = None,
+    min_label_effort: int = 5,
+    seed: int = 7,
+    top_k: int = 1000,
+) -> dict:
+    params = params or GapParams()
+    pairs = {
+        y: labelled_pairs(records, y, lat0, params, min_label_effort)
+        for y in (test_year - 2, test_year - 1, test_year)
+    }
+    older = learned.fit(pairs[test_year - 2], seed)
+    newer = learned.fit(pairs[test_year - 1], seed)
+
+    older_on_cal = _gbm(older, pairs[test_year - 1])
+    y_cal = pairs[test_year - 1]["label"].to_numpy()
+    maps = {m: fit_calibrator(older_on_cal, y_cal, m) for m in ("isotonic", "platt")}
+
+    older_on_test = _gbm(older, pairs[test_year])
+    newer_on_test = _gbm(newer, pairs[test_year])
+    arms = {
+        "current": newer_on_test,
+        "older_raw": older_on_test,
+        "isotonic": maps["isotonic"].apply(older_on_test),
+        "platt": maps["platt"].apply(older_on_test),
+        "current_isotonic": maps["isotonic"].apply(newer_on_test),
+        "current_platt": maps["platt"].apply(newer_on_test),
+    }
+
+    y = pairs[test_year]["label"].to_numpy()
+    labels = pl.Series(y)
+    results = []
+    for name, p in arms.items():
+        results.append(
+            {
+                "arm": name,
+                "auc": roc_auc(pl.Series(p), labels),
+                "brier": brier(p, y),
+                "log_loss": log_loss(p, y),
+                "ece": ece(p, y),
+                "mean_predicted": float(np.mean(p)),
+                "top": top_check(p, y, top_k),
+                "reliability": reliability(p, y),
+            }
+        )
+    platt = maps["platt"].model
+    return {
+        "test_year": test_year,
+        "calibration_year": test_year - 1,
+        "test_pairs": len(y),
+        "base_rate": float(np.mean(y)),
+        "platt": {"slope": float(platt.coef_[0][0]), "intercept": float(platt.intercept_[0])},
+        "arms": results,
+    }
+
+
+def format_calibration(report: dict) -> str:
+    lines = [
+        f"Calibration of p_find, test year {report['test_year']} "
+        f"({report['test_pairs']:,} pairs, base rate {report['base_rate']:.2%}); "
+        f"maps learned on {report['calibration_year']}",
+        f"{'arm':<18}{'AUC':>7}{'Brier':>9}{'logloss':>9}{'ECE':>8}{'mean p':>8}"
+        f"{'top pred':>10}{'top found':>10}",
+    ]
+    for r in report["arms"]:
+        lines.append(
+            f"{r['arm']:<18}{r['auc']:>7.3f}{r['brier']:>9.5f}{r['log_loss']:>9.4f}"
+            f"{r['ece']:>8.4f}{r['mean_predicted']:>8.3f}"
+            f"{r['top']['predicted']:>10.3f}{r['top']['observed']:>10.3f}"
+        )
+    p = report["platt"]
+    lines.append(
+        f"Platt map: logit(p) = {p['slope']:.3f} * logit(score) + {p['intercept']:.3f}"
+        + ("" if math.isfinite(p["slope"]) else " (failed)")
+    )
+    return "\n".join(lines)

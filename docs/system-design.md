@@ -254,7 +254,7 @@ citing papers) is the measurable proof that the project is used by science.
 
 | When | Product | ML / AI | MLOps |
 |---|---|---|---|
-| Done | Map + list app, quests API | Gap model, learned `p_find` model, information-gain ranking (default) with weighted fallback | CI, daily data refresh, hold-out and ranker comparison reports |
+| Done | Map + list app, quests API | Gap model, learned and calibrated `p_find` model, information-gain ranking (default) with weighted fallback | CI, daily data refresh, hold-out, calibration and ranker comparison reports |
 | Month 2 | Supabase storage, sign-in, favourite taxa | — | Pandera checks, dated snapshots, events table |
 | Month 3 | Camera, iNaturalist upload, "searched, not found" button | BioCLIP species check | MLflow server, gap-model hold-out evaluation |
 | Month 4 | Impact profile, citation tracker | Habitat covariates, detectability + completion models | Weekly training, promotion gate |

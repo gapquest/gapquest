@@ -13,23 +13,23 @@
       "users_with_quests": 300,
       "quests_in_revisited_cells": 213,
       "hit_rate": 0.20657276995305165,
-      "mean_p_find": 0.1429998352583928,
-      "realized_bits": 0.3093681806936294,
-      "realized_bits_per_user": 0.21965140829247687,
-      "predicted_bits": 0.2715788594140297,
+      "mean_p_find": 0.1029839278870697,
+      "realized_bits": 0.3177535856692742,
+      "realized_bits_per_user": 0.22560504582518467,
+      "predicted_bits": 0.2610617965523757,
       "unique_species": 6.276666666666666,
       "mean_distance_km": 4.86598
     },
     "voi": {
       "users_with_quests": 300,
-      "quests_in_revisited_cells": 641,
-      "hit_rate": 0.11700468018720749,
-      "mean_p_find": 0.18468972075901885,
-      "realized_bits": 0.2646882186115632,
-      "realized_bits_per_user": 0.5655504937667067,
-      "predicted_bits": 0.3160166328403129,
-      "unique_species": 10.0,
-      "mean_distance_km": 2.8702333333333336
+      "quests_in_revisited_cells": 601,
+      "hit_rate": 0.1281198003327787,
+      "mean_p_find": 0.15676840673833115,
+      "realized_bits": 0.28789009576452845,
+      "realized_bits_per_user": 0.5767398251816053,
+      "predicted_bits": 0.30767088031488354,
+      "unique_species": 9.98,
+      "mean_distance_km": 3.24138
     }
   }
 }
