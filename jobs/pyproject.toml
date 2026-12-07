@@ -18,6 +18,11 @@ gapquest-ml = { workspace = true }
 [project.scripts]
 gapquest-jobs = "gapquest_jobs.cli:main"
 
+[project.optional-dependencies]
+tracking = [
+    "mlflow>=3",
+]
+
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"

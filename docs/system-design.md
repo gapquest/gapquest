@@ -205,6 +205,26 @@ flowchart TB
 
 | Stage | What happens | Tool |
 |---|---|---|
+**Built so far** (local MLflow; the hosted server comes later):
+
+* `gapquest-jobs evaluate | calibration | compare-rankers | refresh --track` logs
+  each run to MLflow: settings, metrics, the full JSON report, the git commit and a
+  SHA-256 fingerprint of the input records
+  ([`tracking.py`](../jobs/src/gapquest_jobs/tracking.py)).
+* Promotion gate in every nightly refresh
+  ([`promotion.py`](../jobs/src/gapquest_jobs/promotion.py)). The job first re-runs
+  the hold-out test with the same recipe. The learned `p_find` model is used only
+  if its AUC beats both baselines (species commonness and the hand-built gap model)
+  with a 95% interval above zero. Otherwise quests fall back to the gap score and
+  the API to the weighted ranker. This runs with or without `--track`.
+* A model that passes is registered as `gapquest-p-find-<region>` with the alias
+  `champion`. It is one scikit-learn estimator (boosted trees plus calibration map),
+  saved with skops and an explicit list of trusted types, not pickle.
+* Each `quests.json` names the model behind it: training year, pair counts,
+  calibration, gate result, and the MLflow run and registry version when tracked.
+
+The table below is the full plan.
+
 | Data validation | Schema, coordinate ranges, record counts within ±50% of last run, no duplicate IDs | Pandera, in `jobs/` |
 | Data versioning | Each run writes a dated Parquet snapshot; every model logs which snapshot it used | Supabase Storage, MLflow tags |
 | Event logging | `impression`, `open`, `start`, `found`, `not_found`, `skip` with quest, person, time and rank position | Postgres `events` table |
@@ -212,7 +232,7 @@ flowchart TB
 | Training | Weekly GitHub Actions job; fixed seeds | LightGBM |
 | Tracking | Every run: parameters, metrics, data version, git commit | MLflow server on Fly.io (Postgres backend, Storage artifacts) |
 | Offline evaluation | Gap model: hide the latest year, measure AUC and precision@k of new records. Ranker: NDCG@10 and information gain per recommendation, on time-split events | `ml/eval.py` (planned) |
-| Promotion gate | A model is promoted only if it beats the champion on offline metrics, then wins an online interleaving test | GitHub Actions + MLflow aliases `champion` / `challenger` |
+| Promotion gate | A model is promoted only if it beats the baselines on offline metrics (built), then wins an online interleaving test (planned) | `promotion.py` + MLflow alias `champion`; `challenger` later |
 | Serving | API loads the `champion` model at startup; if loading fails it falls back to the weighted baseline | FastAPI |
 | Monitoring | Feature and prediction drift, completion rate, API latency, app crashes | Evidently, PostHog, Sentry |
 | Reproducibility | uv lockfile, pinned data snapshot, MLflow run ID in each API response header | uv, MLflow |
@@ -254,7 +274,7 @@ citing papers) is the measurable proof that the project is used by science.
 
 | When | Product | ML / AI | MLOps |
 |---|---|---|---|
-| Done | Map + list app, quests API | Gap model, learned and calibrated `p_find` model, information-gain ranking (default) with weighted fallback | CI, daily data refresh, hold-out, calibration and ranker comparison reports |
+| Done | Map + list app, quests API | Gap model, learned and calibrated `p_find` model, information-gain ranking (default) with weighted fallback | CI, daily data refresh, hold-out, calibration and ranker comparison reports, MLflow tracking + registry, promotion gate |
 | Month 2 | Supabase storage, sign-in, favourite taxa | — | Pandera checks, dated snapshots, events table |
 | Month 3 | Camera, iNaturalist upload, "searched, not found" button | BioCLIP species check | MLflow server, gap-model hold-out evaluation |
 | Month 4 | Impact profile, citation tracker | Habitat covariates, detectability + completion models | Weekly training, promotion gate |

@@ -125,6 +125,7 @@ def write_outputs(
     params: GapParams,
     n_records: int,
     source: str,
+    model: dict | None = None,
 ) -> Path:
     out_dir.mkdir(parents=True, exist_ok=True)
     quests.write_parquet(out_dir / "quests.parquet")
@@ -135,6 +136,8 @@ def write_outputs(
         "source": source,
         "records_used": n_records,
         "params": asdict(params),
+        # The p_find model behind the quests (None: gap score only).
+        "model": model,
         "quests": [
             {
                 **q,

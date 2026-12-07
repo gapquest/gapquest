@@ -42,6 +42,17 @@ NUMERIC_FEATURES = (
 CATEGORICAL_FEATURES = ("group_code",)
 FEATURES = NUMERIC_FEATURES + CATEGORICAL_FEATURES
 
+# Gradient-boosted trees settings, shared by training and experiment tracking.
+GBM_PARAMS = {
+    "max_iter": 300,
+    "learning_rate": 0.05,
+    "max_leaf_nodes": 31,
+    "min_samples_leaf": 40,
+    "l2_regularization": 1.0,
+    "early_stopping": "auto",  # on above 10,000 rows
+    "validation_fraction": 0.15,
+}
+
 
 @dataclass
 class LearnedGapModels:
@@ -86,14 +97,8 @@ def fit(train_pairs: pl.DataFrame, seed: int = 7) -> LearnedGapModels:
         )
 
     models.gbm = HistGradientBoostingClassifier(
-        max_iter=300,
-        learning_rate=0.05,
-        max_leaf_nodes=31,
-        min_samples_leaf=40,
-        l2_regularization=1.0,
+        **GBM_PARAMS,
         categorical_features=[len(NUMERIC_FEATURES)],
-        early_stopping="auto",  # on above 10,000 rows
-        validation_fraction=0.15,
         random_state=seed,
     ).fit(coded.select(FEATURES).to_numpy().astype(float), y)
 
