@@ -49,8 +49,10 @@ on the latest year and predicts `p_find` for every gap: the chance that a visit 
 cell records the species ([`predict.py`](../jobs/src/gapquest_jobs/predict.py)).
 From it, the job works out:
 
-* `P(present) = min(0.95, p_find / 0.5)`, assuming a typical visitor spots a present
-  species half the time;
+* `p_detect`, the chance that someone searching for the species spots it if it is
+  there, per species ([`detectability.py`](../jobs/src/gapquest_jobs/detectability.py);
+  see "Detectability per species" below);
+* `P(present) = min(0.95, p_find / p_detect)`;
 * `info_gain`, the expected information gain of one visit, in bits
   ([`voi.py`](../ml/src/gapquest_ml/voi.py)).
 
@@ -181,13 +183,69 @@ tested on 2026 (47,983 pairs in revisited cells, base rate 2.33%):
 * **Isotonic is used.** Platt is a straight line on the log-odds scale, so it cannot
   correct the far upper tail. That tail is where the information-gain ranker picks
   its quests (`p_find` near 0.25, where a visit is most informative). In the ranker
-  comparison below, the gap between predicted and found on VOI's picks is +3 points
-  with isotonic, +7 with Platt and +7 with no map. Each person's list also teaches
+  comparison (run at the time, before per-species detectability), the gap between
+  predicted and found on VOI's picks was +3 points
+  with isotonic, +7 with Platt and +7 with no map. Each person's list also taught
   the most with isotonic: 0.58 bits, against 0.50 with Platt and 0.57 with no map.
 
 The nightly job therefore trains on the latest year L and learns the map from the
 model trained on L-1, scored on L ([`predict.py`](../jobs/src/gapquest_jobs/predict.py)).
 It needs three years of records; with fewer, `p_find` is not calibrated.
+
+## Detectability per species (New Jersey, 2026)
+
+Run it with `uv run gapquest-jobs detectability --region us-nj`. Full report:
+[results/detectability-us-nj-2026.json](results/detectability-us-nj-2026.json);
+code: [`detectability.py`](../jobs/src/gapquest_jobs/detectability.py).
+
+**Why.** The information-gain maths needs the chance that a visit spots a species
+that is there. It used to be 0.5 for every species. A miss on an easy species
+(a beech tree) says much more than a miss on a hard one (a sedge), so this number
+decides which quests are worth a visit.
+
+**Estimate.** Take (species, cell) pairs where the species was already recorded, so
+it is known to live there, and the cell was revisited in a later year (at least 5
+records). The share of those revisits that recorded it again, over the last three
+years, estimates how often it gets recorded. Species with few such pairs are pulled
+toward their taxonomic class's rate (empirical Bayes, a prior worth 5 visits).
+
+**Test on 2026** (14,641 known pairs in revisited cells, re-recorded
+11.2% of the time), using only years before 2026:
+
+| Estimate | Brier | AUC | AUC within a class |
+| --- | --- | --- | --- |
+| Fixed 0.5 (old) | 0.250 | 0.500 | 0.500 |
+| One rate per class | 0.097 | 0.674 | 0.500 |
+| **Per species, shrunk to its class** | **0.093** | **0.747** | **0.711** |
+
+Per species beats the fixed 0.5 and one rate per class in every year from 2021 to
+2026, and sorts easy from hard species within a class (AUC 0.68–0.71) in every year
+(see the backtest below). It runs a little high (about 15% predicted against 11%
+found in 2026), as re-recording rates drift down over the years.
+
+**The first version was rejected: it moved quests to birds.** Served as they are,
+the rates raised birds from 40% to 88% of quests and cut plants from 52% to 8%. The
+reason: the rate measures how often *the people already recording* log a species
+again, and in GBIF that is mostly eBird birders, who log every bird. Birds are
+re-recorded about 21% of the time, flowering plants about 8%. Between classes the
+rate mostly shows who records, not how hard a species is to see. Serving it would
+have repeated the recording bias GapQuest exists to correct.
+
+**Served: detectability relative to the class.** Each species keeps its odds against
+its class, and every class is placed at the same level, the assumed chance that
+someone *searching* for the species spots it (0.5):
+
+    logit(p_detect) = logit(0.5) + logit(rate_species) − logit(rate_class)
+
+So an easy plant scores high against other plants, and plants as a whole are not
+marked down for being recorded less. The 0.5 level is still an assumption, because
+GBIF cannot measure targeted searches; GapQuest's "searched, not found" reports are
+meant to measure it.
+
+**Effect.** The published quests now lean to plants (71% plants, 24% birds), led by
+plants that are easy to spot, such as American beech, American holly and skunk
+cabbage. Plants are under-recorded compared with birds, so this fits GapQuest's
+purpose. Each person's top 10 stays close to the weighted ranker's mix (see below).
 
 ## Information-gain ranking vs weighted ranking (New Jersey, 2026)
 
@@ -195,53 +253,57 @@ Run it with `uv run gapquest-jobs compare-rankers --region us-nj`. Full report:
 [results/ranker-comparison-us-nj-2026.json](results/ranker-comparison-us-nj-2026.json);
 code: [`compare_rankers.py`](../jobs/src/gapquest_jobs/compare_rankers.py).
 
-**Setup.** Build both quest pools from records before 2026, exactly as the nightly
-job would have on 1 January 2026. The learned model is trained on 2025 labels, and
-the isotonic map from the 2024 model's errors on 2025 calibrates `p_find`. Place
-300 simulated people at the centres of cells that real people revisited in 2026
-(≥ 5 records). Rank each pool for each person and take the top 10. Then check what
-happened in 2026.
+**Setup.** Build each quest pool from records before 2026, exactly as the nightly
+job would have on 1 January 2026. The learned model is trained on 2025 labels, the
+isotonic map from the 2024 model's errors on 2025 calibrates `p_find`, and
+detectability comes from 2023–2025. Place 300 simulated people at the centres of
+cells that real people revisited in 2026 (≥ 5 records). Rank each pool for each
+person and take the top 10. Then check what happened in 2026. Three rankers:
+weighted (the original), VOI with the old fixed detectability of 0.5, and VOI with
+per-species detectability (what the app serves).
 
-| Top 10 per person | Weighted | Information gain (VOI) |
-| --- | --- | --- |
-| Quests in cells people revisited in 2026 | 213 | **601** |
-| Found rate in those cells | **20.7%** | 12.8% |
-| Model's predicted find rate for the same quests | 10.3% | 15.7% |
-| Bits learned per visited quest (actual outcome) | **0.318** | 0.288 |
-| Bits learned per person (whole list) | 0.226 | **0.577** |
-| Expected bits per quest | 0.261 | **0.308** |
-| Different species in the list | 6.3 | **10.0** |
-| Mean distance | 4.9 km | **3.2 km** |
+| Top 10 per person | Weighted | VOI, fixed 0.5 | VOI, per-species (served) |
+| --- | --- | --- | --- |
+| Quests in cells people revisited in 2026 | 213 | **601** | 419 |
+| Found rate in those cells | **20.7%** | 12.8% | 13.6% |
+| Model's predicted find rate for the same quests | 10.3% | 15.7% | 14.8% |
+| Bits learned per visited quest (actual outcome) | 0.341 | 0.342 | **0.404** |
+| Bits learned per person (whole list) | 0.242 | **0.685** | 0.565 |
+| Expected bits per quest | 0.309 | 0.375 | **0.413** |
+| Different species in the list | 6.3 | **10.0** | 9.9 |
+| Mean distance | 4.9 km | **3.2 km** | 4.2 km |
+| Birds / plants in the lists | 35% / 51% | 48% / 32% | 34% / 50% |
 
 "Bits learned" uses the actual 2026 outcome. A find removes all doubt about the
-pair. A miss in a visited cell lowers the belief that the species is there. Both
-are measured against the same learned belief for both rankers.
+pair. A miss in a visited cell lowers the belief that the species is there. All
+three lists are scored against the same belief: the learned `p_find` with
+per-species detectability. Under the old fixed 0.5 the per-person bits are
+0.23, 0.58 and 0.41.
 
 **What it shows**
 
-* **Each person's list teaches about 2.5× more with VOI** (0.58 vs 0.23 bits). This
-  is mostly because its quests are close by, in places people really go, and do not
-  repeat one species.
-* **Each weighted quest that does get visited is found more often in 2026** (21% vs
-  13%), and teaches a little more per visit. The backtest shows this is not general:
-  it held in only 3 of 6 years.
-* **Calibration narrowed the gap on VOI's picks** from 18.5% predicted / 11.7% found
-  (before) to 15.7% / 12.8%. Some over-confidence remains: picking the pairs with the
-  highest predictions also picks some whose predictions are too high.
-* **The model under-rates the weighted ranker's picks** (10% predicted, 21% found).
-  Those are lightly surveyed cells that got many visits in 2026. The model cannot
-  know how many visits a cell will get next year, and visits drive new records.
+* **Both VOI rankers teach far more per person than the weighted ranker**
+  (0.69 and 0.56 against 0.24 bits), with 10 different species instead of 6.
+* **Per-species detectability makes each visit more informative** (0.404 against
+  0.342 bits per visited quest; more in all 6 backtest years). It also keeps the
+  lists balanced (34% birds against 48% with the fixed 0.5).
+* **Per person, the two VOI rankers are about even.** In 2026 the fixed 0.5 teaches
+  more per person, because more of its quests sit in the busy cells where 2026's
+  recorders happened to go; across six years each version wins three. Whether
+  GapQuest users go where a quest sends them is what the field test will show.
+* **The weighted ranker's quests are found most often in 2026**
+  (21% against 13% and 14%), but only in 3 of 6 years.
 
 **Caveats.** Expected bits favour VOI by design, because VOI maximises them. People
-are placed in revisited cells, which favours nearby quests. Detectability is a fixed
-0.5. This is one year in one region. The real test is in the field: an interleaving
-test with real users.
+are placed in revisited cells, which favours quests in busy places. The level of
+detectability for a targeted search (0.5) is assumed. The real test is in the field:
+an interleaving test with real users.
 
-The app uses VOI by default, and `ranker=weighted` stays available for comparison.
+The app uses VOI with per-species detectability by default, and `ranker=weighted`
+stays available for comparison.
 
-**Next.** Learn detectability per species instead of a fixed 0.5; repeat the tests in
-a second region (see the backtest below for other years). All reports can be logged
-to MLflow with `--track`.
+**Next.** Measure targeted detectability with "searched, not found" reports; repeat
+the tests in a second region. All reports can be logged to MLflow with `--track`.
 
 ## Backtest across years (New Jersey, 2021–2026)
 
@@ -255,14 +317,14 @@ comparison) with each year from 2021 to 2026 hidden in turn, each seeing only
 records up to that year. 2021 is the first fair year: it needs two earlier label
 years plus some history before them, and the records start in 2017.
 
-| Hidden year | AUC learned | AUC commonness | AUC gap model | Lift over commonness (95% low) | ECE raw → calibrated | Bits per person, weighted / VOI | Found rate, weighted / VOI |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| 2021 | 0.717 | 0.727 | 0.641 | -0.010 (-0.024) | 0.0193 → 0.0105 | 0.65 / **0.83** | 16% / 14% |
-| 2022 | 0.709 | 0.703 | 0.587 | +0.006 (-0.009) | 0.0147 → 0.0061 | 0.35 / **0.65** | 11% / 15% |
-| 2023 | 0.705 | 0.715 | 0.585 | -0.010 (-0.028) | 0.0115 → 0.0073 | 0.25 / **0.60** | 11% / 15% |
-| 2024 | 0.735 | 0.722 | 0.618 | +0.014 (+0.002) | 0.0041 → 0.0076 | 0.32 / **0.54** | 20% / 10% |
-| 2025 | 0.750 | 0.720 | 0.578 | +0.031 (+0.015) | 0.0042 → 0.0036 | 0.32 / **0.66** | 14% / 16% |
-| 2026 | 0.779 | 0.753 | 0.616 | +0.026 (+0.013) | 0.0056 → 0.0037 | 0.23 / **0.58** | 21% / 13% |
+| Hidden year | AUC learned | AUC commonness | AUC gap model | Lift over commonness (95% low) | ECE raw → calibrated | Detectability AUC within class | Bits per person: weighted / VOI 0.5 / VOI per species | Bits per visited quest: VOI 0.5 / per species |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2021 | 0.717 | 0.727 | 0.641 | -0.010 (-0.024) | 0.0193 → 0.0105 | 0.71 | 0.82 / 1.10 / 1.34 | 0.36 / **0.45** |
+| 2022 | 0.709 | 0.703 | 0.587 | +0.006 (-0.009) | 0.0147 → 0.0061 | 0.69 | 0.46 / 0.83 / 0.88 | 0.39 / **0.45** |
+| 2023 | 0.705 | 0.715 | 0.585 | -0.010 (-0.028) | 0.0115 → 0.0073 | 0.69 | 0.29 / 0.72 / 0.66 | 0.36 / **0.39** |
+| 2024 | 0.735 | 0.722 | 0.618 | +0.014 (+0.002) | 0.0041 → 0.0076 | 0.68 | 0.31 / 0.58 / 0.50 | 0.27 / **0.31** |
+| 2025 | 0.750 | 0.720 | 0.578 | +0.031 (+0.015) | 0.0042 → 0.0036 | 0.69 | 0.37 / 0.78 / 0.83 | 0.37 / **0.42** |
+| 2026 | 0.779 | 0.753 | 0.616 | +0.026 (+0.013) | 0.0056 → 0.0037 | 0.71 | 0.24 / 0.69 / 0.56 | 0.34 / **0.40** |
 
 **How often each claim held:**
 
@@ -273,7 +335,13 @@ years plus some history before them, and the records start in 2017.
 | Promotion gate passes (must beat the gap model, the fallback) | 6 of 6 |
 | Isotonic map lowers calibration error (ECE) | 5 of 6 |
 | Calibration costs at most 0.005 AUC | 6 of 6 |
+| Per-species detectability predicts re-finds better than a fixed 0.5 (Brier) | 6 of 6 |
+| Per-species detectability predicts re-finds better than one rate per class (Brier) | 6 of 6 |
 | VOI lists teach more per person than weighted lists | 6 of 6 |
+| Per-species detectability sorts easy from hard species within a group (AUC >= 0.6) | 6 of 6 |
+| VOI with per-species detectability teaches more than VOI with a fixed 0.5 | 3 of 6 |
+| VOI with per-species detectability teaches more per visited quest than fixed 0.5 | 6 of 6 |
+| Per-species detectability does not shift lists toward birds (at most +5 points) | 6 of 6 |
 | VOI lists hold more different species | 6 of 6 |
 | Weighted quests are found more often | 3 of 6 |
 
@@ -293,14 +361,21 @@ history (as much as 2021 had) separates the two:
 
 * **Solid in every year:**
   * the learned model beats the hand-built gap model;
-  * VOI lists teach more per person (1.3× to 2.6×) and hold more different species;
-  * calibration never costs ranking quality.
+  * VOI lists teach more per person than weighted lists and hold more different
+    species;
+  * calibration never costs ranking quality;
+  * per-species detectability predicts re-finds better than a fixed 0.5 or one rate
+    per class, sorts easy from hard species within a class, makes each visited quest
+    more informative, and does not push lists toward birds.
 * **The edge over species commonness needs history.** The learned model beats
   commonness in 3 of 6 years (2024–2026). With only 4 years of history it never
   does, in any year. With 7 or more years it does in every year tested. A new
   region with little history should not expect it at first.
 * **"Weighted quests are found more often" is not a general result.** It held in 3
   of 6 years; the 2026 result alone overstated it.
+* **Per person, VOI with per-species detectability and VOI with the fixed 0.5 are
+  even** (each wins 3 of 6 years), though per-species wins every year per visited
+  quest.
 * **Calibration helps in 5 of 6 years.** In 2024 the raw model was already well
   calibrated (ECE 0.0041) and the map made it slightly worse (0.0076).
 

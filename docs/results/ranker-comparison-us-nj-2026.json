@@ -6,6 +6,7 @@
   "users": 300,
   "pool_sizes": {
     "weighted": 3000,
+    "voi_fixed": 3000,
     "voi": 3000
   },
   "rankers": {
@@ -14,22 +15,42 @@
       "quests_in_revisited_cells": 213,
       "hit_rate": 0.20657276995305165,
       "mean_p_find": 0.1029839278870697,
-      "realized_bits": 0.3177535856692742,
-      "realized_bits_per_user": 0.22560504582518467,
-      "predicted_bits": 0.2610617965523757,
+      "realized_bits": 0.34055956258762243,
+      "realized_bits_per_user": 0.24179728943721193,
+      "realized_bits_per_user_fixed_belief": 0.22560504582518467,
+      "predicted_bits": 0.3091572810141002,
       "unique_species": 6.276666666666666,
+      "share_birds": 0.347,
+      "share_plants": 0.508,
       "mean_distance_km": 4.86598
     },
-    "voi": {
+    "voi_fixed": {
       "users_with_quests": 300,
       "quests_in_revisited_cells": 601,
       "hit_rate": 0.1281198003327787,
       "mean_p_find": 0.15676840673833115,
-      "realized_bits": 0.28789009576452845,
-      "realized_bits_per_user": 0.5767398251816053,
-      "predicted_bits": 0.30767088031488354,
+      "realized_bits": 0.34204607401959763,
+      "realized_bits_per_user": 0.6852323016192606,
+      "realized_bits_per_user_fixed_belief": 0.5767398251816053,
+      "predicted_bits": 0.37493503743869655,
       "unique_species": 9.98,
+      "share_birds": 0.48,
+      "share_plants": 0.325,
       "mean_distance_km": 3.24138
+    },
+    "voi": {
+      "users_with_quests": 300,
+      "quests_in_revisited_cells": 419,
+      "hit_rate": 0.1360381861575179,
+      "mean_p_find": 0.14760458209553445,
+      "realized_bits": 0.4044197200174808,
+      "realized_bits_per_user": 0.5648395422910815,
+      "realized_bits_per_user_fixed_belief": 0.4092154868048395,
+      "predicted_bits": 0.41304031874327857,
+      "unique_species": 9.896666666666667,
+      "share_birds": 0.33781481481481485,
+      "share_plants": 0.49507407407407406,
+      "mean_distance_km": 4.192787777777778
     }
   }
 }

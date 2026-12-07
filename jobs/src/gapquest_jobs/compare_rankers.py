@@ -1,12 +1,13 @@
-"""Compare the two quest rankers on a past year: weighted (gap score) vs VOI
-(expected information gain from the learned `p_find`).
+"""Compare quest rankers on a past year: weighted (gap score), VOI with one fixed
+detectability of 0.5 (`voi_fixed`), and VOI with per-species detectability (`voi`).
 
 Set-up, with nothing from the test year used to build the quests:
 
 1. Score gaps from records before year Y and predict `p_find` with a model
-   trained on year Y-1 (as `predict.py` does every night).
+   trained on year Y-1 (as `predict.py` does every night), and estimate each
+   species' detectability from years before Y (`detectability.py`).
 2. Build each ranker's quest pool the way the nightly job would: the weighted
-   pool by gap score, the VOI pool by information gain.
+   pool by gap score, the VOI pools by information gain.
 3. Place simulated users at the centres of cells that people revisited in Y
    (at least `min_effort` records), and rank each pool for them.
 4. Score each user's top `k` with what happened in Y.
@@ -19,12 +20,16 @@ Metrics per top-k list, averaged over users:
   to check calibration against `hit_rate`.
 * `realized_bits`: for quests in revisited cells, what the actual outcome taught
   under the shared belief: a find removes all uncertainty (H(pi) bits), a miss
-  removes H(pi) - H(pi after a miss).
+  removes H(pi) - H(pi after a miss). The shared belief is the learned `p_find`
+  with per-species detectability, which predicts re-finds far better than a fixed
+  0.5 (see `detectability.py`); `realized_bits_per_user_fixed_belief` repeats the
+  sum under the old 0.5 for transparency.
 * `realized_bits_per_user`: the same, summed over each person's list and
   averaged over people: how much one person's list taught in total.
-* `predicted_bits`: expected information gain per visit, under one shared model
-  (the learned `p_find`), so both lists are judged on the same belief.
+* `predicted_bits`: expected information gain per visit, under the same shared
+  belief, so all lists are judged alike.
 * `unique_species`: distinct species in the list (variety for the person).
+* `share_birds`, `share_plants`: taxonomic balance of the lists.
 * `mean_distance_km`: how far the person must go.
 """
 
@@ -43,6 +48,7 @@ from gapquest_ml.voi import (
     presence_from_find,
 )
 
+from .detectability import add_detectability
 from .evaluate import label_pairs
 from .gaps import GapParams, score_gaps
 from .grid import add_cells, cell_centroids
@@ -51,12 +57,12 @@ from .quests import build_quests
 from .regions import Region
 
 
-def realized_bits(p_find: float, found: int) -> float:
+def realized_bits(p_find: float, found: int, p_detect: float = TYPICAL_DETECT) -> float:
     """Entropy removed by the actual outcome of one visit, under the model's belief."""
-    pi = presence_from_find(p_find)
+    pi = presence_from_find(p_find, p_detect)
     if found:
         return binary_entropy(pi)
-    return binary_entropy(pi) - binary_entropy(posterior_after_miss(pi, TYPICAL_DETECT))
+    return binary_entropy(pi) - binary_entropy(posterior_after_miss(pi, p_detect))
 
 
 @dataclass(frozen=True)
@@ -79,23 +85,32 @@ def compare_rankers(records: pl.DataFrame, region: Region, cfg: CompareConfig) -
     gaps = predict_p_find(score_gaps(before, lat0, params), before, lat0, params)
     if gaps["p_find"].null_count() == gaps.height:
         raise ValueError("the learned model could not be trained on this history")
+    gaps, _ = add_detectability(gaps, before, lat0)
     outcome = label_pairs(gaps, test, lat0, params.cell_km).select(
         "species_key", "cx", "cy", "label", "holdout_effort"
     )
 
     pools = {
-        "weighted": build_quests(gaps.drop("p_find"), before, region, min_gap=cfg.min_gap),
+        "weighted": build_quests(
+            gaps.drop("p_find", "p_detect"), before, region, min_gap=cfg.min_gap
+        ),
+        "voi_fixed": build_quests(gaps.drop("p_detect"), before, region),
         "voi": build_quests(gaps, before, region),
     }
+    belief = gaps.select(
+        "species_key", "cx", "cy", "p_find", pl.col("p_detect").alias("belief_detect")
+    )
     for name, pool in pools.items():
-        # One shared belief for `predicted_bits`: the learned p_find of every pair.
+        # One shared belief for scoring every list: the learned p_find of each pair
+        # and its species' detectability. Each pool keeps the p_detect its ranker uses
+        # (none for weighted, 0.5 for voi_fixed, per species for voi).
         pools[name] = (
             pool.drop("p_find", "info_gain")
             .with_columns(
                 pl.col("id").str.split(":").list.get(1).cast(pl.Int32).alias("cx"),
                 pl.col("id").str.split(":").list.get(2).cast(pl.Int32).alias("cy"),
             )
-            .join(gaps.select("species_key", "cx", "cy", "p_find"), on=["species_key", "cx", "cy"])
+            .join(belief, on=["species_key", "cx", "cy"])
             .join(outcome, on=["species_key", "cx", "cy"], how="left")
         )
 
@@ -112,7 +127,7 @@ def compare_rankers(records: pl.DataFrame, region: Region, cfg: CompareConfig) -
     cells = list(looked.select("lat", "lon").iter_rows())
     users = random.Random(cfg.seed).sample(cells, min(cfg.users, len(cells)))
 
-    rankers = {"weighted": rank_quests, "voi": rank_quests_voi}
+    rankers = {"weighted": rank_quests, "voi_fixed": rank_quests_voi, "voi": rank_quests_voi}
     results = {}
     for name, rank in rankers.items():
         pool = pools[name].to_dicts()
@@ -127,13 +142,21 @@ def compare_rankers(records: pl.DataFrame, region: Region, cfg: CompareConfig) -
                     "hits": sum(q["label"] for q in seen),
                     "seen": len(seen),
                     "p_find_seen": sum(q["p_find"] for q in seen),
-                    "realized": sum(realized_bits(q["p_find"], q["label"]) for q in seen),
+                    "realized": sum(
+                        realized_bits(q["p_find"], q["label"], q["belief_detect"]) for q in seen
+                    ),
+                    "realized_fixed": sum(realized_bits(q["p_find"], q["label"]) for q in seen),
                     "bits": sum(
-                        expected_info_gain(presence_from_find(q["p_find"]), TYPICAL_DETECT)
+                        expected_info_gain(
+                            presence_from_find(q["p_find"], q["belief_detect"]),
+                            q["belief_detect"],
+                        )
                         for q in top
                     )
                     / len(top),
                     "species": len({q["species_key"] for q in top}),
+                    "birds": sum(q["taxon_group"] == "Birds" for q in top) / len(top),
+                    "plants": sum(q["taxon_group"] == "Plants" for q in top) / len(top),
                     "distance": sum(q["distance_km"] for q in top) / len(top),
                 }
             )
@@ -146,8 +169,13 @@ def compare_rankers(records: pl.DataFrame, region: Region, cfg: CompareConfig) -
             "mean_p_find": sum(r["p_find_seen"] for r in rows) / seen if seen else float("nan"),
             "realized_bits": sum(r["realized"] for r in rows) / seen if seen else float("nan"),
             "realized_bits_per_user": sum(r["realized"] for r in rows) / n if n else float("nan"),
+            "realized_bits_per_user_fixed_belief": (
+                sum(r["realized_fixed"] for r in rows) / n if n else float("nan")
+            ),
             "predicted_bits": sum(r["bits"] for r in rows) / n if n else float("nan"),
             "unique_species": sum(r["species"] for r in rows) / n if n else float("nan"),
+            "share_birds": sum(r["birds"] for r in rows) / n if n else float("nan"),
+            "share_plants": sum(r["plants"] for r in rows) / n if n else float("nan"),
             "mean_distance_km": sum(r["distance"] for r in rows) / n if n else float("nan"),
         }
 

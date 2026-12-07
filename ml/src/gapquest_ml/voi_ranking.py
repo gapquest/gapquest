@@ -3,15 +3,17 @@
     value(person, quest) = P(person goes) x expected information gain
 
 * P(present) comes from the learned model's `p_find` (see presence_from_find).
-* P(detect) is TYPICAL_DETECT until the per-person detectability model exists.
+* P(detect) is the quest's per-species `p_detect` when the nightly job provides it
+  (see jobs/detectability.py), else TYPICAL_DETECT. Per-person detectability
+  comes later.
 * P(person goes) falls with distance and rises for species groups they like.
 * Information gain (voi.py) counts both a find and a search that finds nothing.
 
 Then a diversity pass: each extra quest for a species already in the list has its
 value multiplied by `same_species_decay`, so one species cannot fill the top.
 Every quest keeps a one-word `why` for the app: "value" when its information
-gain is at least 60% of the most a visit can give, else "taste" for a favourite
-group, else "near".
+gain is at least 60% of the best gain among the nearby candidates, else "taste"
+for a favourite group, else "near".
 """
 
 from __future__ import annotations
@@ -58,17 +60,16 @@ def rank_quests_voi(
     `p_find`. Adds `distance_km`, `p_present`, `info_gain`, `p_go`, `score`, `why`."""
     w = weights or VoiWeights()
     favs = set(favourite_groups)
-    best_gain = max_info_gain(w.p_detect)
     pool: list[dict[str, Any]] = []
     for q in quests:
         d = haversine_km(lat, lon, q["lat"], q["lon"])
         if d > radius_km:
             continue
         fav = q.get("taxon_group") in favs
-        p_present = presence_from_find(float(q["p_find"]), w.p_detect)
-        gain = expected_info_gain(p_present, w.p_detect)
+        p_detect = float(q.get("p_detect") or w.p_detect)
+        p_present = presence_from_find(float(q["p_find"]), p_detect)
+        gain = expected_info_gain(p_present, p_detect)
         go = p_go(d, fav, w)
-        why = "value" if gain >= 0.6 * best_gain else "taste" if fav else "near"
         pool.append(
             {
                 **q,
@@ -77,9 +78,13 @@ def rank_quests_voi(
                 "info_gain": round(gain, 4),
                 "p_go": round(go, 4),
                 "_value": go * gain,
-                "why": why,
+                "why": "taste" if fav else "near",
             }
         )
+    best_gain = max((q["info_gain"] for q in pool), default=0.0)
+    for q in pool:
+        if best_gain > 0 and q["info_gain"] >= 0.6 * best_gain:
+            q["why"] = "value"
 
     # Greedy diversity: repeated species are worth less each time.
     picked: list[dict[str, Any]] = []

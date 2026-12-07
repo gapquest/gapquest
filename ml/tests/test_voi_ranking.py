@@ -58,3 +58,14 @@ def test_same_species_is_spread_out():
 def test_limit():
     quests = [quest(i, i, 0.1 + 0.01 * i) for i in range(10)]
     assert len(rank_quests_voi(quests, LAT, LON, limit=4)) == 4
+
+
+def test_per_quest_detectability_is_used():
+    # Same p_find; a species that is easy to spot gives a more informative visit.
+    easy = {**quest(1, 1, 0.1), "p_detect": 0.4}
+    hard = {**quest(2, 2, 0.1), "p_detect": 0.12}
+    ranked = rank_quests_voi([hard, easy], LAT, LON)
+    assert ranked[0]["id"] == "q1"
+    assert ranked[0]["info_gain"] == pytest.approx(
+        expected_info_gain(presence_from_find(0.1, 0.4), 0.4), abs=1e-4
+    )

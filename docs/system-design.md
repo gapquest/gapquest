@@ -159,7 +159,7 @@ Full write-up with a worked example and evaluation plan: [novelty.md](novelty.md
 | # | Contribution | Why it is new | How we will measure it |
 |---|---|---|---|
 | N1 | **Value-of-information recommender** for citizen science | Ranks by expected information gain about species-in-cell occupancy, not clicks or location effort | Information gained per recommendation vs. distance-only, effort-only and Avicaching-style baselines |
-| N2 | **Personal detectability** in the objective | Uses imperfect detection from ecology (occupancy models) *per person*, so a beetle expert gets beetle gaps | Calibration of P(detect); lift in confirmed finds |
+| N2 | **Personal detectability** in the objective | Uses imperfect detection from ecology (occupancy models) *per person*, so a beetle expert gets beetle gaps | Calibration of P(detect); lift in confirmed finds. Per-species step built: see gap-scoring.md |
 | N3 | **Non-detection quests** | Turns "searched and didn't find" into structured absence data with effort, which opportunistic apps lack | Number of absence records; gain in occupancy-model accuracy (AUC) with them |
 | N4 | **Multi-user coordination** | Discounts quests others hold, so the crowd covers more gaps instead of herding | Distinct cells and species covered per 100 quests, A/B against no coordination |
 | N5 | **Closed impact loop** | Tracks each sighting through GBIF downloads to the papers that cite them | Records → downloads → citing papers per user, shown in the app |
@@ -278,7 +278,7 @@ citing papers) is the measurable proof that the project is used by science.
 
 | When | Product | ML / AI | MLOps |
 |---|---|---|---|
-| Done | Map + list app, quests API | Gap model, learned and calibrated `p_find` model, information-gain ranking (default) with weighted fallback | CI, daily data refresh, hold-out, calibration and ranker comparison reports, MLflow tracking + registry, promotion gate |
+| Done | Map + list app, quests API | Gap model, learned and calibrated `p_find` model, per-species detectability (relative to class), information-gain ranking (default) with weighted fallback | CI, daily data refresh, hold-out, calibration and ranker comparison reports, MLflow tracking + registry, promotion gate |
 | Month 2 | Supabase storage, sign-in, favourite taxa | — | Pandera checks, dated snapshots, events table |
 | Month 3 | Camera, iNaturalist upload, "searched, not found" button | BioCLIP species check | MLflow server, gap-model hold-out evaluation |
 | Month 4 | Impact profile, citation tracker | Habitat covariates, detectability + completion models | Weekly training, promotion gate |

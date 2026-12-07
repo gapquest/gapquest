@@ -14,6 +14,8 @@ export interface Quest {
   /** Learned chance that one visit records the species here (null if the model was skipped). */
   p_find?: number | null;
   /** Expected information gain of one visit, in bits. */
+  /** Chance a visit records this species if it is there (per-species estimate). */
+  p_detect?: number | null;
   info_gain?: number | null;
   effort: number;
   region_records: number | null;

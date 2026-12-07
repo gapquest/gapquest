@@ -61,10 +61,14 @@ def build_quests(
     )
     use_voi = "p_find" in gaps.columns and gaps["p_find"].null_count() < gaps.height
     if use_voi:
+        if "p_detect" not in gaps.columns:
+            gaps = gaps.with_columns(pl.lit(TYPICAL_DETECT).alias("p_detect"))
         gaps = gaps.filter(pl.col("p_find") >= min_p_find).with_columns(
-            pl.col("p_find")
+            pl.struct("p_find", "p_detect")
             .map_elements(
-                lambda p: expected_info_gain(presence_from_find(p), TYPICAL_DETECT),
+                lambda r: expected_info_gain(
+                    presence_from_find(r["p_find"], r["p_detect"]), r["p_detect"]
+                ),
                 return_dtype=pl.Float64,
             )
             .alias("info_gain")
@@ -76,6 +80,7 @@ def build_quests(
     else:
         gaps = gaps.filter(pl.col("gap") >= min_gap).with_columns(
             pl.lit(None, dtype=pl.Float64).alias("p_find"),
+            pl.lit(None, dtype=pl.Float64).alias("p_detect"),
             pl.lit(None, dtype=pl.Float64).alias("info_gain"),
         )
         rank_by = "gap"
@@ -110,6 +115,7 @@ def build_quests(
         "gap",
         "psi",
         "p_find",
+        "p_detect",
         "info_gain",
         "effort",
         "region_records",
@@ -146,6 +152,7 @@ def write_outputs(
                 "gap": round(q["gap"], 4),
                 "psi": round(q["psi"], 4),
                 "p_find": None if q["p_find"] is None else round(q["p_find"], 4),
+                "p_detect": None if q["p_detect"] is None else round(q["p_detect"], 4),
                 "info_gain": None if q["info_gain"] is None else round(q["info_gain"], 4),
             }
             for q in quests.to_dicts()

@@ -13,6 +13,7 @@ from . import learned
 from .backtest import backtest, format_backtest
 from .calibration import calibration_report, format_calibration
 from .compare_rankers import CompareConfig, compare_rankers, format_comparison
+from .detectability import add_detectability, detectability_report, format_detectability
 from .evaluate import EvalConfig, add_features, evaluate, format_report
 from .gaps import GapParams, cell_summary, score_gaps
 from .gbif import fetch_region, fetch_vernacular_names
@@ -124,7 +125,11 @@ def refresh(args: argparse.Namespace) -> None:
             else:
                 log.warning("promotion gate failed, using the gap score: %s", gate.reasons)
                 model = None
-        gaps = predict_p_find(gaps, records, lat0, params, model=model) if model else gaps
+        if model:
+            gaps = predict_p_find(gaps, records, lat0, params, model=model)
+            gaps, det_summary = add_detectability(gaps, records, lat0)
+            model_info = (model_info or {}) | {"detectability": det_summary}
+            t.params(det_summary, "detect")
         cells = cell_summary(records, gaps, lat0, params.cell_km)
         quests = build_quests(gaps, records, region, limit=args.limit)
 
@@ -226,6 +231,25 @@ def run_calibration(args: argparse.Namespace) -> None:
     _write(report, args.out)
 
 
+def run_detectability(args: argparse.Namespace) -> None:
+    region = get_region(args.region)
+    records, path = _records(args, region)
+    year = args.test_year or int(records["year"].max())
+    t = args.tracker
+    with t.run(
+        f"gapquest/{region.slug}/detectability",
+        f"detectability-{year}",
+        _data_tags(region, path, records),
+    ):
+        report = {"region": region.slug, **detectability_report(records, region.center[0], year)}
+        t.params({"test_year": year})
+        for arm in report["arms"]:
+            t.metrics({k: v for k, v in arm.items() if k != "arm"}, arm["arm"])
+        t.report(report, "report.json")
+    print(format_detectability(report))
+    _write(report, args.out)
+
+
 def run_backtest(args: argparse.Namespace) -> None:
     region = get_region(args.region)
     records, path = _records(args, region)
@@ -303,6 +327,16 @@ def main(argv: list[str] | None = None) -> None:
     k.add_argument("--test-year", type=int, help="year to test on (default: latest year)")
     k.add_argument("--out", help="write the report as JSON here")
     k.set_defaults(func=run_calibration)
+    d = sub.add_parser(
+        "detectability", parents=[common], help="test per-species detectability on a past year"
+    )
+    d.add_argument("--region", default="us-nj")
+    d.add_argument(
+        "--records", help="records parquet (default: data/sample/<region>/records.parquet)"
+    )
+    d.add_argument("--test-year", type=int, help="year to test on (default: latest year)")
+    d.add_argument("--out", help="write the report as JSON here")
+    d.set_defaults(func=run_detectability)
     b = sub.add_parser(
         "backtest", parents=[common], help="repeat all offline tests for several hidden years"
     )
