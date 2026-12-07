@@ -1,3 +1,110 @@
 # GapQuest
 
-Open source citizen-science app that sends nature lovers to record under-recorded species near them.
+**Go find what science is missing.** GapQuest is an open source app for iOS, Android
+and the web that sends nature lovers to photograph the species that are probably
+near them but have never been recorded there. Every sighting goes to iNaturalist and
+on to [GBIF](https://www.gbif.org), where researchers use it.
+
+[![CI](https://github.com/gapquest/gapquest/actions/workflows/ci.yml/badge.svg)](https://github.com/gapquest/gapquest/actions/workflows/ci.yml)
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
+
+Created and maintained by **Shashi** ([@shashishekhar37](https://github.com/shashishekhar37)).
+
+## Why
+
+Biodiversity records pile up where people already go: popular parks, trails near
+cities, charismatic birds. Gaps elsewhere make species maps and conservation decisions
+less reliable. Citizen-science apps tell you *what* you saw. GapQuest tells you *where
+your next observation would add the most scientific value*, and ranks those options
+for you.
+
+## How it works
+
+1. **Nightly job** pulls recent records for a region from GBIF (which includes
+   iNaturalist and eBird) and snaps them to a ~1 km grid.
+2. **Gap model** estimates, for each species and cell, the probability that the
+   species is there but still unrecorded, using neighbouring cells and survey effort.
+   See [docs/gap-scoring.md](docs/gap-scoring.md).
+3. **Ranker** orders quests for one person by scientific value, distance, the taxa
+   they like and rarity, and says why each quest is ranked where it is.
+4. **App** shows quests on a map and in a list.
+
+```mermaid
+flowchart LR
+  GBIF[(GBIF + iNaturalist + eBird)] --> J[jobs: gap model] --> Q[(quests)]
+  Q --> A[API: ranker] --> M[App: iOS · Android · Web]
+  M -. new sightings .-> GBIF
+```
+
+Full diagram and design notes: [docs/architecture.md](docs/architecture.md).
+
+The first region is **New Jersey, USA**.
+
+## Repository layout
+
+```
+apps/mobile/      Expo + React Native + TypeScript app (iOS, Android, web), MapLibre maps
+services/api/     FastAPI service: GET /v1/quests
+jobs/             Nightly data job: fetch, grid, gap scores, quests (Python, Polars)
+ml/               Quest ranking (weighted score now, LightGBM later)
+supabase/         Postgres + PostGIS schema for the next milestone
+data/sample/      A committed snapshot of New Jersey quests so everything runs offline
+docs/             Architecture, gap model, data sources
+```
+
+## Quick start
+
+You need [uv](https://docs.astral.sh/uv/) and Node 22.
+
+```bash
+# 1. API, using the committed New Jersey snapshot
+uv sync
+uv run uvicorn gapquest_api.main:app --reload
+# → http://localhost:8000/docs
+
+# 2. App (in another terminal)
+cd apps/mobile
+npm install
+npm run web          # browser
+# iOS/Android maps use native MapLibre, so they need a development build:
+# npx expo run:ios   or   npx expo run:android
+```
+
+Refresh the data yourself (takes about 15 minutes for one state):
+
+```bash
+uv run gapquest-jobs refresh --region us-nj
+GAPQUEST_QUESTS_PATH=data/processed/us-nj/quests.json uv run uvicorn gapquest_api.main:app
+```
+
+## API
+
+`GET /v1/quests?lat=40.36&lon=-74.67&radius_km=25&limit=50&groups=Birds`
+
+Returns ranked quests with `distance_km`, `score`, `points`, `gap` (probability the
+species is present and unrecorded) and `why` (`value`, `near`, `taste` or `rare`).
+Interactive docs at `/docs` when the API is running.
+
+## Roadmap
+
+- [x] Gap model, quests and ranked API for one region
+- [x] Map + list app on iOS, Android and web
+- [ ] Supabase storage and PostGIS queries
+- [ ] Sign-in, favourite taxa, quest completion through iNaturalist
+- [ ] Hold-out evaluation of the gap model
+- [ ] Learned ranker (LightGBM + MLflow)
+- [ ] AI helpers: similar-species image embeddings, pgvector matching, species-ID helper
+
+## Data and credit
+
+Records come from [GBIF.org](https://www.gbif.org) and its publishers, including
+iNaturalist and eBird. See [docs/data-sources.md](docs/data-sources.md) for licences
+and citation rules. Map tiles by [OpenFreeMap](https://openfreemap.org), © OpenStreetMap contributors.
+
+## Contributing
+
+Issues and pull requests are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+[Apache License 2.0](LICENSE). Copyright 2026 Shashi and GapQuest contributors.
