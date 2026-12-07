@@ -1,0 +1,17 @@
+[project]
+name = "gapquest-api"
+version = "0.1.0"
+description = "GapQuest HTTP API (FastAPI)"
+requires-python = ">=3.11"
+license = "Apache-2.0"
+dependencies = ["fastapi>=0.115", "uvicorn[standard]>=0.30", "pydantic>=2", "gapquest-ml"]
+
+[tool.uv.sources]
+gapquest-ml = { workspace = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/gapquest_api"]

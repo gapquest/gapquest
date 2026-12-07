@@ -1,0 +1,43 @@
+{
+  "expo": {
+    "name": "GapQuest",
+    "slug": "gapquest",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "app.gapquest.mobile"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#0E1F17",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "package": "app.gapquest.mobile"
+    },
+    "web": {
+      "favicon": "./assets/favicon.png",
+      "bundler": "metro",
+      "output": "single"
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "GapQuest uses your location to find nearby species that scientists are missing data on."
+        }
+      ],
+      "@maplibre/maplibre-react-native"
+    ],
+    "scheme": "gapquest",
+    "experiments": {
+      "typedRoutes": false
+    }
+  }
+}

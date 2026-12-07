@@ -1,0 +1,9 @@
+GapQuest
+Copyright 2026 Shashi (@shashishekhar37) and GapQuest contributors
+
+This product includes software developed by the GapQuest project
+(https://github.com/gapquest/gapquest), licensed under the Apache License 2.0.
+
+Biodiversity records used by GapQuest come from GBIF.org and its data publishers,
+including iNaturalist and eBird. Each record keeps the licence set by its publisher;
+see docs/data-sources.md for citation and attribution rules.

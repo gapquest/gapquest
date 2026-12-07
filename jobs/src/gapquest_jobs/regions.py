@@ -1,0 +1,39 @@
+"""Supported regions. Start small: one region, then add more by appending here."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Region:
+    slug: str
+    name: str
+    # GADM level-1 id used by GBIF's `gadmGid` filter (exact state boundary).
+    gadm_gid: str
+    # (min_lon, min_lat, max_lon, max_lat); used for map framing and sanity checks.
+    bbox: tuple[float, float, float, float]
+
+    @property
+    def center(self) -> tuple[float, float]:
+        """(lat, lon) of the bbox centre."""
+        min_lon, min_lat, max_lon, max_lat = self.bbox
+        return ((min_lat + max_lat) / 2, (min_lon + max_lon) / 2)
+
+
+REGIONS: dict[str, Region] = {
+    "us-nj": Region(
+        slug="us-nj",
+        name="New Jersey, USA",
+        gadm_gid="USA.31_1",
+        bbox=(-75.56, 38.93, -73.89, 41.36),
+    ),
+}
+
+
+def get_region(slug: str) -> Region:
+    try:
+        return REGIONS[slug]
+    except KeyError as exc:  # pragma: no cover - trivial
+        known = ", ".join(sorted(REGIONS))
+        raise SystemExit(f"Unknown region '{slug}'. Known regions: {known}") from exc
