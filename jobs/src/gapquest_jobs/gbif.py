@@ -12,6 +12,7 @@ Docs: https://techdocs.gbif.org/en/openapi/v1/occurrence
 from __future__ import annotations
 
 import logging
+import re
 import time
 from collections.abc import Iterator
 from datetime import date
@@ -24,6 +25,7 @@ from .regions import Region
 log = logging.getLogger(__name__)
 
 API = "https://api.gbif.org/v1"
+INAT_API = "https://api.inaturalist.org/v1"
 PAGE = 300  # GBIF maximum page size
 MAX_OFFSET = 100_000  # search API hard limit on offset + limit
 
@@ -116,27 +118,73 @@ def fetch_region(
             client.close()
 
 
+def _tidy_name(name: str) -> str:
+    """First of a comma-separated list, without "(... Group)" notes, capitalised."""
+    name = re.sub(r"\s*\([^)]*\)", "", name.split(",")[0]).strip()
+    return name[:1].upper() + name[1:]
+
+
+def _inat_name(client: httpx.Client, scientific_name: str) -> str | None:
+    data = _get(
+        client,
+        f"{INAT_API}/taxa",
+        {"q": scientific_name, "rank": "species", "per_page": 5, "locale": "en"},
+    )
+    for taxon in data.get("results", []):
+        if taxon.get("name") == scientific_name and taxon.get("preferred_common_name"):
+            return taxon["preferred_common_name"]
+    return None
+
+
+def _gbif_name(client: httpx.Client, key: int) -> str | None:
+    preferred = _get(client, f"{API}/species/{key}", {}).get("vernacularName")
+    if preferred and preferred.strip():
+        return preferred
+    data = _get(client, f"{API}/species/{key}/vernacularNames", {"limit": 50})
+    english = [
+        v["vernacularName"]
+        for v in data.get("results", [])
+        if v.get("language") == "eng" and v.get("vernacularName")
+    ]
+    # Last resort: the most common spelling across checklists.
+    return max(set(english), key=english.count) if english else None
+
+
 def fetch_vernacular_names(
-    species_keys: list[int], client: httpx.Client | None = None
+    species_keys: list[int],
+    client: httpx.Client | None = None,
+    scientific_names: dict[int, str] | None = None,
+    inat_delay_s: float = 1.0,
 ) -> dict[int, str]:
-    """Best-effort English common names, one request per species."""
+    """Best-effort English common names, in this order:
+
+    1. iNaturalist's preferred name for the scientific name (US English, the names
+       users see when they upload). Rate-limited to one request per second.
+    2. The name GBIF picks for the species.
+    3. A vote across GBIF checklist names. These lists mix in subspecies and regional
+       names (white-tailed deer can come out as "Florida Key Deer"), so it is last.
+    """
     own = client is None
     client = client or httpx.Client(headers={"User-Agent": "gapquest-jobs/0.1 (open source)"})
+    scientific_names = scientific_names or {}
     names: dict[int, str] = {}
     try:
         for key in species_keys:
-            try:
-                data = _get(client, f"{API}/species/{key}/vernacularNames", {"limit": 50})
-            except httpx.HTTPError:
-                continue
-            english = [
-                v["vernacularName"]
-                for v in data.get("results", [])
-                if v.get("language") == "eng" and v.get("vernacularName")
-            ]
-            if english:
-                # Prefer the most common spelling across checklists.
-                names[key] = max(set(english), key=english.count).strip()
+            name = None
+            sci = scientific_names.get(key)
+            if sci:
+                try:
+                    name = _inat_name(client, sci)
+                except httpx.HTTPError:
+                    name = None
+                time.sleep(inat_delay_s)
+            if not name:
+                try:
+                    name = _gbif_name(client, key)
+                except httpx.HTTPError:
+                    name = None
+            if name and _tidy_name(name):
+                names[key] = _tidy_name(name)
         return names
     finally:
         if own:

@@ -8,6 +8,9 @@ __pycache__/
 
 # Data produced by jobs (the committed snapshot lives in data/sample/)
 data/processed/
+# Only quests.json and cells.parquet are kept in the snapshot
+data/sample/**/records.parquet
+data/sample/**/quests.parquet
 mlruns/
 
 # Node / Expo

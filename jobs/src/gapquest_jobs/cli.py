@@ -36,8 +36,11 @@ def refresh(args: argparse.Namespace) -> None:
     quests = build_quests(gaps, records, region, limit=args.limit)
 
     if not args.no_names and not args.records:
-        keys = quests["species_key"].unique().to_list()
-        names = fetch_vernacular_names(keys)
+        species = quests.select("species_key", "scientific_name").unique()
+        names = fetch_vernacular_names(
+            species["species_key"].to_list(),
+            scientific_names=dict(species.iter_rows()),
+        )
         quests = build_quests(gaps, records, region, common_names=names, limit=args.limit)
 
     path = write_outputs(
