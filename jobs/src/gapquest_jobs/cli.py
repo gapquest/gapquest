@@ -9,104 +9,228 @@ from pathlib import Path
 
 import polars as pl
 
+from . import learned
 from .calibration import calibration_report, format_calibration
 from .compare_rankers import CompareConfig, compare_rankers, format_comparison
-from .evaluate import EvalConfig, evaluate, format_report
+from .evaluate import EvalConfig, add_features, evaluate, format_report
 from .gaps import GapParams, cell_summary, score_gaps
 from .gbif import fetch_region, fetch_vernacular_names
-from .predict import predict_p_find
+from .predict import TRUSTED_TYPES, predict_p_find, train_p_find
+from .promotion import GateResult, promotion_gate
 from .quests import build_quests, write_outputs
 from .regions import get_region
+from .tracking import Tracker, file_fingerprint
 
 log = logging.getLogger("gapquest_jobs")
 
 
+def _records(args: argparse.Namespace, region) -> tuple[pl.DataFrame, Path]:
+    path = Path(args.records or f"data/sample/{region.slug}/records.parquet")
+    return pl.read_parquet(path), path
+
+
+def _data_tags(region, path: Path | None, records: pl.DataFrame) -> dict[str, str]:
+    tags = {"region": region.slug, "records_rows": str(records.height)}
+    if "year" in records.columns and records.height:
+        tags["records_years"] = f"{records['year'].min()}-{records['year'].max()}"
+    if path is not None and path.exists():
+        tags["records_file"] = path.name
+        tags["records_sha256"] = file_fingerprint(path)
+    return tags
+
+
+def _write(report: dict, out: str | None) -> None:
+    if out:
+        path = Path(out)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(report, indent=2) + "\n")
+        log.info("wrote %s", path)
+
+
+def _log_evaluation(t: Tracker, report: dict, gate: GateResult) -> None:
+    t.params({"holdout_year": report["holdout_year"], "seed": report["seed"]})
+    t.params({"min_holdout_effort": report["min_holdout_effort"]})
+    t.params(report["params"], "gap")
+    t.params(learned.GBM_PARAMS, "gbm")
+    for setting in ("revisited", "all"):
+        s = report[setting]
+        t.metrics({"pairs": s["pairs"], "new_records": s["new_records"]}, setting)
+        for row in s["scores"]:
+            t.metrics({k: v for k, v in row.items() if k != "scorer"}, f"{setting}.{row['scorer']}")
+    for c in report["comparisons_revisited"]:
+        name = f"diff.{c['a']}-{c['b']}"
+        t.metrics(
+            {"auc": c["auc_difference"], "ci_low": c["ci95"][0], "ci_high": c["ci95"][1]}, name
+        )
+    t.metrics(
+        {r["feature"]: r["auc_drop"] for r in report["learned_model"]["feature_importance"]},
+        "importance",
+    )
+    t.metrics(gate.metrics, "gate")
+    t.tags({"gate": "pass" if gate.passed else "fail"})
+    t.report(report, "report.json")
+
+
 def refresh(args: argparse.Namespace) -> None:
     region = get_region(args.region)
+    path: Path | None
     if args.records:
-        records = pl.read_parquet(args.records)
-        source = f"file:{Path(args.records).name}"
+        path = Path(args.records)
+        records = pl.read_parquet(path)
+        source = f"file:{path.name}"
     else:
         records = fetch_region(region, years=args.years, per_year_cap=args.per_year_cap)
         source = "GBIF occurrence search API (includes iNaturalist research-grade and eBird)"
-        raw = Path(args.out) / region.slug / "records.parquet"
-        raw.parent.mkdir(parents=True, exist_ok=True)
-        records.write_parquet(raw)
+        path = Path(args.out) / region.slug / "records.parquet"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        records.write_parquet(path)
     log.info("%d records", records.height)
 
     params = GapParams()
     lat0 = region.center[0]
-    gaps = score_gaps(records, lat0, params)
-    if not args.no_model:
-        gaps = predict_p_find(gaps, records, lat0, params)
-    cells = cell_summary(records, gaps, lat0, params.cell_km)
-    quests = build_quests(gaps, records, region, limit=args.limit)
+    t = args.tracker
+    with t.run(f"gapquest/{region.slug}/refresh", "refresh", _data_tags(region, path, records)):
+        t.params(params.__dict__, "gap")
+        gaps = score_gaps(records, lat0, params)
+        model_info = None
+        model = None if args.no_model else train_p_find(records, lat0, params)
+        if model is not None:
+            # Promotion gate: re-run the hold-out test with the same recipe first.
+            report = evaluate(
+                records, lat0, EvalConfig(holdout_year=model.label_year, params=params)
+            )
+            gate = promotion_gate(report)
+            t.params(learned.GBM_PARAMS, "gbm")
+            t.params(model.summary(), "model")
+            t.metrics(gate.metrics, "gate")
+            t.metrics({"auc": report["revisited"]["scores"][0]["auc"]}, "holdout.learned_gbm")
+            t.tags({"gate": "pass" if gate.passed else "fail"})
+            model_info = {**model.summary(), "gate": gate.to_dict()}
+            if gate.passed:
+                log.info("promotion gate passed: %s", gate.metrics)
+                example = model.features(add_features(gaps.head(5), records, lat0, params.cell_km))
+                version = t.model(
+                    model.estimator,
+                    "p_find",
+                    input_example=example,
+                    registered_name=f"gapquest-p-find-{region.slug}",
+                    alias="champion",
+                    trusted_types=TRUSTED_TYPES,
+                )
+                model_info |= {"mlflow_run_id": t.run_id, "registry_version": version}
+            else:
+                log.warning("promotion gate failed, using the gap score: %s", gate.reasons)
+                model = None
+        gaps = predict_p_find(gaps, records, lat0, params, model=model) if model else gaps
+        cells = cell_summary(records, gaps, lat0, params.cell_km)
+        quests = build_quests(gaps, records, region, limit=args.limit)
 
-    if not args.no_names and not args.records:
-        species = quests.select("species_key", "scientific_name").unique()
-        names = fetch_vernacular_names(
-            species["species_key"].to_list(),
-            scientific_names=dict(species.iter_rows()),
+        if not args.no_names and not args.records:
+            species = quests.select("species_key", "scientific_name").unique()
+            names = fetch_vernacular_names(
+                species["species_key"].to_list(),
+                scientific_names=dict(species.iter_rows()),
+            )
+            quests = build_quests(gaps, records, region, common_names=names, limit=args.limit)
+
+        out = write_outputs(
+            Path(args.out) / region.slug,
+            region,
+            quests,
+            cells,
+            params,
+            records.height,
+            source,
+            model=model_info,
         )
-        quests = build_quests(gaps, records, region, common_names=names, limit=args.limit)
-
-    path = write_outputs(
-        Path(args.out) / region.slug, region, quests, cells, params, records.height, source
-    )
-    log.info("wrote %d quests to %s", quests.height, path)
+        t.metrics(
+            {
+                "records": records.height,
+                "quests": quests.height,
+                "quests_with_p_find": quests["p_find"].drop_nulls().len(),
+            }
+        )
+        log.info("wrote %d quests to %s", quests.height, out)
 
 
 def run_evaluate(args: argparse.Namespace) -> None:
     region = get_region(args.region)
-    path = Path(args.records or f"data/sample/{region.slug}/records.parquet")
-    records = pl.read_parquet(path)
+    records, path = _records(args, region)
     year = args.holdout_year or int(records["year"].max())
     cfg = EvalConfig(holdout_year=year, min_holdout_effort=args.min_holdout_effort)
-    report = {
-        "region": region.slug,
-        "records_file": path.name,
-        **evaluate(records, region.center[0], cfg),
-    }
+    t = args.tracker
+    with t.run(
+        f"gapquest/{region.slug}/evaluate", f"holdout-{year}", _data_tags(region, path, records)
+    ):
+        report = {
+            "region": region.slug,
+            "records_file": path.name,
+            **evaluate(records, region.center[0], cfg),
+        }
+        gate = promotion_gate(report)
+        report["promotion_gate"] = gate.to_dict()
+        _log_evaluation(t, report, gate)
     print(format_report(report))
-    if args.out:
-        out = Path(args.out)
-        out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_text(json.dumps(report, indent=2) + "\n")
-        log.info("wrote %s", out)
+    print(f"Promotion gate: {'PASS' if gate.passed else 'FAIL'} {'; '.join(gate.reasons)}")
+    _write(report, args.out)
 
 
 def run_compare(args: argparse.Namespace) -> None:
     region = get_region(args.region)
-    path = Path(args.records or f"data/sample/{region.slug}/records.parquet")
-    records = pl.read_parquet(path)
+    records, path = _records(args, region)
     year = args.test_year or int(records["year"].max())
-    report = compare_rankers(records, region, CompareConfig(test_year=year, k=args.k))
+    cfg = CompareConfig(test_year=year, k=args.k)
+    t = args.tracker
+    with t.run(
+        f"gapquest/{region.slug}/compare-rankers",
+        f"rankers-{year}",
+        _data_tags(region, path, records),
+    ):
+        report = compare_rankers(records, region, cfg)
+        t.params(cfg.__dict__)
+        for name, r in report["rankers"].items():
+            t.metrics(r, name)
+        t.report(report, "report.json")
     print(format_comparison(report))
-    if args.out:
-        out = Path(args.out)
-        out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_text(json.dumps(report, indent=2) + "\n")
-        log.info("wrote %s", out)
+    _write(report, args.out)
 
 
 def run_calibration(args: argparse.Namespace) -> None:
     region = get_region(args.region)
-    path = Path(args.records or f"data/sample/{region.slug}/records.parquet")
-    records = pl.read_parquet(path)
+    records, path = _records(args, region)
     year = args.test_year or int(records["year"].max())
-    report = {"region": region.slug, **calibration_report(records, region.center[0], year)}
+    t = args.tracker
+    with t.run(
+        f"gapquest/{region.slug}/calibration",
+        f"calibration-{year}",
+        _data_tags(region, path, records),
+    ):
+        report = {"region": region.slug, **calibration_report(records, region.center[0], year)}
+        t.params({"test_year": year, "calibration_year": report["calibration_year"]})
+        for arm in report["arms"]:
+            t.metrics(
+                {
+                    **{k: arm[k] for k in ("auc", "brier", "log_loss", "ece", "mean_predicted")},
+                    "top_predicted": arm["top"]["predicted"],
+                    "top_found": arm["top"]["observed"],
+                },
+                arm["arm"],
+            )
+        t.report(report, "report.json")
     print(format_calibration(report))
-    if args.out:
-        out = Path(args.out)
-        out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_text(json.dumps(report, indent=2) + "\n")
-        log.info("wrote %s", out)
+    _write(report, args.out)
 
 
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="gapquest-jobs")
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument(
+        "--track",
+        action="store_true",
+        help="log the run to MLflow (MLFLOW_TRACKING_URI, default sqlite:///mlflow.db)",
+    )
     sub = parser.add_subparsers(dest="cmd", required=True)
-    r = sub.add_parser("refresh", help="fetch records, score gaps, write quests")
+    r = sub.add_parser("refresh", parents=[common], help="fetch records, score gaps, write quests")
     r.add_argument("--region", default="us-nj")
     r.add_argument("--out", default="data/processed")
     r.add_argument("--years", type=int, default=10)
@@ -118,7 +242,9 @@ def main(argv: list[str] | None = None) -> None:
         "--no-model", action="store_true", help="skip the learned p_find model (gap score only)"
     )
     r.set_defaults(func=refresh)
-    e = sub.add_parser("evaluate", help="hold-out test of the gap model against baselines")
+    e = sub.add_parser(
+        "evaluate", parents=[common], help="hold-out test of the gap model against baselines"
+    )
     e.add_argument("--region", default="us-nj")
     e.add_argument(
         "--records", help="records parquet (default: data/sample/<region>/records.parquet)"
@@ -128,7 +254,9 @@ def main(argv: list[str] | None = None) -> None:
     e.add_argument("--out", help="write the full report as JSON here")
     e.set_defaults(func=run_evaluate)
     c = sub.add_parser(
-        "compare-rankers", help="weighted vs information-gain ranking on a past year"
+        "compare-rankers",
+        parents=[common],
+        help="weighted vs information-gain ranking on a past year",
     )
     c.add_argument("--region", default="us-nj")
     c.add_argument(
@@ -138,7 +266,9 @@ def main(argv: list[str] | None = None) -> None:
     c.add_argument("--k", type=int, default=10, help="quests per person")
     c.add_argument("--out", help="write the report as JSON here")
     c.set_defaults(func=run_compare)
-    k = sub.add_parser("calibration", help="test calibration of p_find on a past year")
+    k = sub.add_parser(
+        "calibration", parents=[common], help="test calibration of p_find on a past year"
+    )
     k.add_argument("--region", default="us-nj")
     k.add_argument(
         "--records", help="records parquet (default: data/sample/<region>/records.parquet)"
@@ -147,6 +277,7 @@ def main(argv: list[str] | None = None) -> None:
     k.add_argument("--out", help="write the report as JSON here")
     k.set_defaults(func=run_calibration)
     args = parser.parse_args(argv)
+    args.tracker = Tracker(enabled=args.track)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     args.func(args)
 

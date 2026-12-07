@@ -81,6 +81,17 @@ uv run gapquest-jobs refresh --region us-nj
 GAPQUEST_QUESTS_PATH=data/processed/us-nj/quests.json uv run uvicorn gapquest_api.main:app
 ```
 
+Track experiments with MLflow (optional):
+
+```bash
+uv sync --all-packages --extra tracking
+uv run gapquest-jobs evaluate --track      # also: calibration, compare-rankers, refresh
+uv run mlflow ui --backend-store-uri sqlite:///mlflow.db   # → http://localhost:5000
+```
+
+Every refresh runs a promotion gate first: the learned model is used only if it
+beats the baselines on the hold-out test.
+
 ## API
 
 `GET /v1/quests?lat=40.36&lon=-74.67&radius_km=25&limit=50&groups=Birds&ranker=voi`
@@ -103,6 +114,7 @@ Interactive docs at `/docs` when the API is running.
 - [x] Value-of-information scoring module (`ml/src/gapquest_ml/voi.py`)
 - [x] Calibrated `p_find`: probabilities checked against what was found ([results](docs/gap-scoring.md#calibration-of-p_find-new-jersey-2026))
 - [x] Information-gain ranking live in the app, compared with the weighted ranker ([results](docs/gap-scoring.md#information-gain-ranking-vs-weighted-ranking-new-jersey-2026))
+- [x] MLflow tracking, model registry and a promotion gate for the learned model
 - [ ] Learned ranker (LightGBM + MLflow)
 - [ ] AI helpers: similar-species image embeddings, pgvector matching, species-ID helper
 

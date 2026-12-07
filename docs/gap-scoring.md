@@ -238,7 +238,8 @@ test with real users.
 The app uses VOI by default, and `ranker=weighted` stays available for comparison.
 
 **Next.** Learn detectability per species instead of a fixed 0.5; repeat all three
-tests for other years and a second region; track runs in MLflow.
+tests for other years and a second region. All four reports can be logged to
+MLflow with `--track`.
 
 ## Further evaluation
 

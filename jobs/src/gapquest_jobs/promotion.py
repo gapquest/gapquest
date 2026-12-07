@@ -1,0 +1,50 @@
+"""Promotion gate: the learned model replaces the hand-built baseline only after it
+beats it on the hold-out test.
+
+The gate reads the `comparisons_revisited` part of an `evaluate` report. The
+learned model passes if, for every baseline, its AUC is higher and the lower end
+of the 95% interval (cells resampled) is above `min_lift`. The nightly job runs
+the test before every refresh; if the gate fails, quests fall back to the gap score
+and the API uses the weighted ranker.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+BASELINES = ("common_species", "gap_model")
+
+
+@dataclass
+class GateResult:
+    passed: bool
+    reasons: list[str] = field(default_factory=list)
+    metrics: dict[str, float] = field(default_factory=dict)
+
+    def to_dict(self) -> dict:
+        return {"passed": self.passed, "reasons": self.reasons, "metrics": self.metrics}
+
+
+def promotion_gate(
+    report: dict,
+    candidate: str = "learned_gbm",
+    baselines: tuple[str, ...] = BASELINES,
+    min_lift: float = 0.0,
+) -> GateResult:
+    comps = {c["b"]: c for c in report.get("comparisons_revisited", []) if c.get("a") == candidate}
+    reasons: list[str] = []
+    metrics: dict[str, float] = {}
+    for b in baselines:
+        c = comps.get(b)
+        if c is None:
+            reasons.append(f"no comparison of {candidate} with {b}")
+            continue
+        low = float(c["ci95"][0])
+        metrics[f"lift_vs_{b}"] = float(c["auc_difference"])
+        metrics[f"lift_vs_{b}_ci_low"] = low
+        if low <= min_lift:
+            reasons.append(
+                f"{candidate} does not beat {b}: AUC difference {c['auc_difference']:+.3f}, "
+                f"95% interval starts at {low:+.3f}"
+            )
+    return GateResult(passed=not reasons, reasons=reasons, metrics=metrics)

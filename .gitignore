@@ -12,6 +12,8 @@ data/processed/
 data/sample/**/records.parquet
 data/sample/**/quests.parquet
 mlruns/
+mlflow.db
+mlartifacts/
 
 # Node / Expo
 node_modules/
