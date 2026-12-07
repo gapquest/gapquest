@@ -280,7 +280,7 @@ citing papers) is the measurable proof that the project is used by science.
 |---|---|---|---|
 | Done | Map + list app, quests API | Gap model, learned and calibrated `p_find` model, per-species detectability (relative to class), information-gain ranking (default) with weighted fallback | CI, daily data refresh, hold-out, calibration and ranker comparison reports, MLflow tracking + registry, promotion gate |
 | Month 2 | Supabase storage, sign-in, favourite taxa | — | Pandera checks, dated snapshots, events table |
-| Month 3 | Camera, iNaturalist upload, "searched, not found" button | BioCLIP species check | MLflow server, gap-model hold-out evaluation |
+| Month 3 | Camera, iNaturalist upload, "searched, not found" button (built: [search-reports.md](search-reports.md)) | BioCLIP species check | MLflow server, gap-model hold-out evaluation |
 | Month 4 | Impact profile, citation tracker | Habitat covariates, detectability + completion models | Weekly training, promotion gate |
 | Month 5 | Store releases (EAS), pilot partner | Value-of-information ranking live, coordination, bandit, embeddings | Interleaving test, Evidently, Sentry, PostHog |
 | Month 6 | Second region | LambdaRank tuned on information gain | Drift-triggered retraining; results written up for the paper |

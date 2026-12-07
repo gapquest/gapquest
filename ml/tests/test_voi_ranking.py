@@ -69,3 +69,15 @@ def test_per_quest_detectability_is_used():
     assert ranked[0]["info_gain"] == pytest.approx(
         expected_info_gain(presence_from_find(0.1, 0.4), 0.4), abs=1e-4
     )
+
+
+def test_misses_lower_presence_with_the_bayes_update():
+    from gapquest_ml.voi import posterior_after_miss
+
+    fresh = {**quest(1, 1, 0.2), "p_detect": 0.6}
+    searched = {**quest(2, 2, 0.2), "p_detect": 0.6, "misses": 2}
+    ranked = {q["id"]: q for q in rank_quests_voi([fresh, searched], LAT, LON)}
+    p0 = presence_from_find(0.2, 0.6)
+    expected = posterior_after_miss(posterior_after_miss(p0, 0.6), 0.6)
+    assert ranked["q2"]["p_present"] == pytest.approx(expected, abs=1e-4)
+    assert ranked["q2"]["p_present"] < ranked["q1"]["p_present"]

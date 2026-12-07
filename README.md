@@ -101,6 +101,12 @@ species is present and unrecorded), `p_find` (learned chance that a visit record
 it), `info_gain` (expected bits one visit adds) and `why` (`value`, `near`, `taste`
 or `rare`). `ranker` is `voi` (information gain, the default) or `weighted` (the
 original score).
+
+`POST /v1/reports` records "found it" or "searched, not found" for a quest
+(`quest_id`, `outcome`, `minutes`, optional `lat`/`lon` for the on-site check, and a
+random `client_id`). On-site reports change the quests at once: a find removes the
+quest, and each miss lowers its probability. See
+[docs/search-reports.md](docs/search-reports.md).
 Interactive docs at `/docs` when the API is running.
 
 ## Roadmap
@@ -108,6 +114,7 @@ Interactive docs at `/docs` when the API is running.
 - [x] Gap model, quests and ranked API for one region
 - [x] Map + list app on iOS, Android and web
 - [ ] Supabase storage and PostGIS queries
+- [x] "Found it" / "Searched, not found" reports: quests update at once, absences export as Darwin Core ([how it works](docs/search-reports.md))
 - [ ] Sign-in, favourite taxa, quest completion through iNaturalist
 - [x] Hold-out evaluation of the gap model ([results](docs/gap-scoring.md#hold-out-evaluation-new-jersey-2026))
 - [x] Learned gap model: gradient-boosted trees beat all hand-built scores on the 2026 hold-out (AUC 0.78)
