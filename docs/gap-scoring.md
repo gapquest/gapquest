@@ -53,48 +53,74 @@ scientific value (gap), distance, their favourite taxon groups and species rarit
 
 ## Hold-out evaluation (New Jersey, 2026)
 
-Run it with `uv run gapquest-jobs evaluate --region us-nj`. Full report:
-[results/gap-holdout-us-nj-2026.json](results/gap-holdout-us-nj-2026.json); code:
-[`evaluate.py`](../jobs/src/gapquest_jobs/evaluate.py).
+Run it with `uv run gapquest-jobs evaluate --region us-nj` (about 5 seconds). Full
+report: [results/gap-holdout-us-nj-2026.json](results/gap-holdout-us-nj-2026.json);
+code: [`evaluate.py`](../jobs/src/gapquest_jobs/evaluate.py) and
+[`learned.py`](../jobs/src/gapquest_jobs/learned.py).
 
-**Setup.** Fit the model on 89,905 GBIF records from 2017–2025 and hide 2026
-(10,069 records). A (species, cell) pair the model scored is a hit if that species was
-recorded in that cell for the first time in 2026. Every scorer ranks the same pairs.
-The main setting keeps cells with at least 5 records in 2026, so a miss means people
-looked and did not record the species, not that nobody went.
+**Setup.** Score gaps from 89,905 GBIF records from 2017–2025 and hide 2026 (10,069
+records). A (species, cell) pair is a hit if that species was recorded in that cell
+for the first time in 2026. Every scorer ranks the same pairs. The main setting keeps
+cells with at least 5 records in 2026, so a miss means people looked and did not
+record the species, not that nobody went.
+
+**Learned models, trained without seeing 2026.** Features come from records before
+2025 and labels from new records in 2025 (39,530 pairs, 1,147 new records); the
+fitted models then score the 2026 pairs. Features: the gap model's neighbour prior
+(psi), detectability, survey effort, the gap score itself, how many records and cells
+the species has, how many species the cell has, and the species' taxonomic class.
+Models: scikit-learn's histogram gradient-boosted trees (the LightGBM family) and a
+logistic regression.
 
 **Revisited cells:** 47,983 pairs in 396 cells, 1,119 new records (base rate 2.3%).
 
 | Scorer | AUC | Avg. precision | Precision@100 | Precision@1000 |
 | --- | --- | --- | --- | --- |
-| Gap model | 0.616 | 0.050 | **0.21** | 0.099 |
-| Gap model, effort per class | 0.593 | 0.040 | 0.11 | 0.063 |
+| **Learned, gradient-boosted trees** | **0.784** | 0.082 | 0.15 | 0.132 |
+| **Learned, logistic regression** | 0.774 | **0.086** | **0.21** | **0.136** |
+| Most common species | 0.753 | 0.069 | 0.12 | 0.130 |
 | Neighbours only (psi) | 0.663 | 0.061 | 0.19 | 0.105 |
-| Most common species | **0.753** | **0.069** | 0.12 | **0.130** |
+| Gap model (hand-built) | 0.616 | 0.050 | **0.21** | 0.099 |
+| Gap model, effort per class | 0.593 | 0.040 | 0.11 | 0.063 |
 | Least-surveyed cells | 0.596 | 0.036 | 0.15 | 0.046 |
 | Random | 0.509 | 0.025 | 0.02 | 0.032 |
 
+**Is the gain real?** AUC differences with 95% intervals from 200 resamples of whole
+cells (pairs in one cell are not independent):
+
+| Comparison | AUC difference | 95% interval |
+| --- | --- | --- |
+| Boosted trees − most common species | +0.031 | +0.017 to +0.045 |
+| Boosted trees − hand-built gap model | +0.168 | +0.142 to +0.197 |
+| Boosted trees − logistic regression | +0.010 | −0.002 to +0.024 (not significant) |
+
+**What drives the learned model** (drop in AUC when a feature is shuffled): species
+record count 0.075, detectability 0.050, taxonomic class 0.033, neighbour prior 0.029;
+effort, cell richness and the gap score itself matter little (≤ 0.011).
+
 **What it shows**
 
-* The gap model's top 100 predictions are right 21% of the time, **10× random** and
-  better than sending people to the least-surveyed cells (15%), the rule behind
-  effort-only incentive schemes.
-* Over the whole ranking it is **beaten by two simple baselines**: neighbours only
-  (AUC 0.66) and, most strongly, species commonness (AUC 0.75). New records in
-  revisited cells are mostly common species that had simply not been logged there.
-  The model's effort term pushes those down, because many records in a cell make a
-  common species look "ruled out".
-* **Rejected idea:** counting effort per taxonomic class (bird checklists are not a
-  search for plants) made the main result worse (AUC 0.59), so it stays off by default
-  (`GapParams.effort_group`).
+* **Learning the trade-off works.** Both learned models beat every hand-built score,
+  and the boosted trees beat the strongest baseline (species commonness) by a margin
+  whose 95% interval excludes zero.
+* **The hand-built gap model's top picks are good, its full ranking is not.** Its top
+  100 are right 21% of the time, 10× random and better than least-surveyed cells
+  (15%), the rule behind effort-only incentive schemes. Over the whole ranking its
+  effort term pushes down common species, which are exactly what people newly record.
+* **Rejected idea:** counting effort per taxonomic class made the hand-built model
+  worse (AUC 0.59), so it stays off by default (`GapParams.effort_group`).
+* **Simple is nearly as good.** Logistic regression is within noise of the boosted
+  trees and has the best average precision, so it is a reasonable model to serve
+  first.
 
-**Next.** Learn the combination instead of fixing it by hand: a model trained on the
-same inputs (neighbour prior, effort, detectability, species commonness, taxon group)
-with a time split (features from 2017–2024 predicting 2025, tested on 2026), compared
-with the table above.
+**Caveats.** One region and one hold-out year. The records are a sample: the job caps
+downloads at about 10,000 records per year. A pair counts as a hit only if someone
+recorded the species, so "not recorded" mixes "absent" with "missed"; GapQuest's
+"searched, not found" reports are meant to separate the two.
 
-**Caveats.** The records are a sample: the job caps downloads at about 10,000 records
-per year. Results are for one region and one hold-out year.
+**Next.** Serve the learned probability as P(found | visit) inside the
+value-of-information ranking ([novelty.md](novelty.md)); repeat the test for other
+hold-out years and a second region; track runs in MLflow.
 
 ## Further evaluation
 

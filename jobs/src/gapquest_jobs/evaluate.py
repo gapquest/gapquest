@@ -34,10 +34,13 @@ from dataclasses import dataclass, field, replace
 
 import polars as pl
 
+from . import learned
 from .gaps import GapParams, score_gaps
 from .grid import add_cells
 
 SCORERS = (
+    "learned_gbm",
+    "learned_logistic",
     "gap_model_by_class",
     "gap_model",
     "neighbours_only",
@@ -53,6 +56,7 @@ class EvalConfig:
     min_holdout_effort: int = 5
     ks: tuple[int, ...] = (100, 500, 1000)
     seed: int = 7
+    bootstrap: int = 200
     params: GapParams = field(default_factory=GapParams)
 
 
@@ -70,19 +74,37 @@ def label_pairs(
     )
 
 
-def add_baseline_scores(pairs: pl.DataFrame, train: pl.DataFrame, seed: int) -> pl.DataFrame:
-    counts = train.group_by("species_key").agg(pl.len().cast(pl.Float64).alias("species_records"))
+def add_features(pairs: pl.DataFrame, train: pl.DataFrame, lat0: float, cell_km: float):
+    """Inputs for the learned model, all computed from training-period records."""
+    rec = add_cells(train, lat0, cell_km)
+    group = pl.col("class_name") if "class_name" in rec.columns else pl.lit("all")
+    species = rec.group_by("species_key").agg(
+        pl.len().cast(pl.Float64).alias("species_records"),
+        pl.struct("cx", "cy").n_unique().alias("species_cells"),
+        group.fill_null("other").mode().first().alias("group"),
+    )
+    cells = rec.group_by("cx", "cy").agg(pl.col("species_key").n_unique().alias("cell_richness"))
     return (
-        pairs.join(counts, on="species_key", how="left")
+        pairs.join(species, on="species_key", how="left")
+        .join(cells, on=["cx", "cy"], how="left")
         .with_columns(
-            pl.col("gap").alias("gap_model"),
-            pl.col("psi").alias("neighbours_only"),
-            pl.col("species_records").fill_null(0.0).alias("common_species"),
-            (-pl.col("effort")).alias("least_surveyed"),
+            pl.col("effort").log1p().alias("log_effort"),
+            pl.col("species_records").fill_null(0.0).log1p().alias("log_species_records"),
+            pl.col("species_cells").fill_null(0).log1p().alias("log_species_cells"),
+            pl.col("cell_richness").fill_null(0).log1p().alias("log_cell_richness"),
+            pl.col("group").fill_null("other"),
         )
-        .with_columns(
-            pl.int_range(pl.len()).shuffle(seed=seed).cast(pl.Float64).alias("random"),
-        )
+    )
+
+
+def add_baseline_scores(pairs: pl.DataFrame, seed: int) -> pl.DataFrame:
+    return pairs.with_columns(
+        pl.col("gap").alias("gap_model"),
+        pl.col("psi").alias("neighbours_only"),
+        pl.col("species_records").fill_null(0.0).alias("common_species"),
+        (-pl.col("effort")).alias("least_surveyed"),
+    ).with_columns(
+        pl.int_range(pl.len()).shuffle(seed=seed).cast(pl.Float64).alias("random"),
     )
 
 
@@ -119,6 +141,26 @@ def precision_at_k(scores: pl.Series, labels: pl.Series, k: int) -> float:
     return float(df.head(k)["y"].sum()) / k if k else float("nan")
 
 
+def paired_bootstrap(pairs: pl.DataFrame, a: str, b: str, n: int = 200, seed: int = 7) -> dict:
+    """AUC(a) - AUC(b) with a 95% interval, resampling whole cells with replacement
+    (pairs in one cell are not independent)."""
+    cells = pairs.select("cx", "cy").unique().sort("cx", "cy")
+    diffs = []
+    for i in range(n):
+        sample = cells.sample(n=cells.height, with_replacement=True, seed=seed + i)
+        boot = sample.join(pairs, on=["cx", "cy"], how="inner")
+        diffs.append(roc_auc(boot[a], boot["label"]) - roc_auc(boot[b], boot["label"]))
+    d = pl.Series(diffs).drop_nans().sort()
+    return {
+        "a": a,
+        "b": b,
+        "auc_difference": roc_auc(pairs[a], pairs["label"]) - roc_auc(pairs[b], pairs["label"]),
+        "ci95": [float(d.quantile(0.025)), float(d.quantile(0.975))],
+        "share_a_better": float((d > 0).mean()),
+        "resamples": d.len(),
+    }
+
+
 def score_table(pairs: pl.DataFrame, ks: tuple[int, ...]) -> list[dict]:
     rows = []
     for name in SCORERS:
@@ -133,19 +175,35 @@ def score_table(pairs: pl.DataFrame, ks: tuple[int, ...]) -> list[dict]:
     return rows
 
 
-def evaluate(records: pl.DataFrame, lat0: float, cfg: EvalConfig) -> dict:
-    """Fit on years before `cfg.holdout_year`, test on that year."""
-    train = records.filter(pl.col("year") < cfg.holdout_year)
-    holdout = records.filter(pl.col("year") == cfg.holdout_year)
+def build_pairs(records: pl.DataFrame, lat0: float, label_year: int, cfg: EvalConfig):
+    """Scored (species, cell) pairs from records before `label_year`, labelled with
+    new records in `label_year`, with features and baseline scores."""
+    train = records.filter(pl.col("year") < label_year)
+    holdout = records.filter(pl.col("year") == label_year)
     gaps = score_gaps(train, lat0, cfg.params)
     by_class = score_gaps(train, lat0, replace(cfg.params, effort_group="class_name")).select(
         "species_key", "cx", "cy", pl.col("gap").alias("gap_model_by_class")
     )
-    pairs = (
-        add_baseline_scores(label_pairs(gaps, holdout, lat0, cfg.params.cell_km), train, cfg.seed)
-        .join(by_class, on=["species_key", "cx", "cy"], how="left")
-        .with_columns(pl.col("gap_model_by_class").fill_null(0.0))
+    pairs = label_pairs(gaps, holdout, lat0, cfg.params.cell_km)
+    pairs = add_baseline_scores(add_features(pairs, train, lat0, cfg.params.cell_km), cfg.seed)
+    return (
+        pairs.join(by_class, on=["species_key", "cx", "cy"], how="left").with_columns(
+            pl.col("gap_model_by_class").fill_null(0.0)
+        ),
+        train,
+        holdout,
     )
+
+
+def evaluate(records: pl.DataFrame, lat0: float, cfg: EvalConfig) -> dict:
+    """Fit on years before `cfg.holdout_year`, test on that year. The learned models
+    train on the year before (features before Y-1, labels in Y-1)."""
+    pairs, train, holdout = build_pairs(records, lat0, cfg.holdout_year, cfg)
+    train_pairs, _, _ = build_pairs(records, lat0, cfg.holdout_year - 1, cfg)
+    train_pairs = train_pairs.filter(pl.col("holdout_effort") >= cfg.min_holdout_effort)
+
+    models = learned.fit(train_pairs, cfg.seed)
+    pairs = models.predict(pairs)
     revisited = pairs.filter(pl.col("holdout_effort") >= cfg.min_holdout_effort)
 
     def summary(df: pl.DataFrame) -> dict:
@@ -166,8 +224,20 @@ def evaluate(records: pl.DataFrame, lat0: float, cfg: EvalConfig) -> dict:
         "min_holdout_effort": cfg.min_holdout_effort,
         "seed": cfg.seed,
         "params": {k: getattr(cfg.params, k) for k in cfg.params.__dataclass_fields__},
+        "learned_model": {
+            "train_label_year": cfg.holdout_year - 1,
+            "train_pairs": train_pairs.height,
+            "train_positives": int(train_pairs["label"].sum()),
+            "features": list(learned.FEATURES),
+            "gbm_iterations": int(models.gbm.n_iter_),
+            "feature_importance": learned.feature_importance(models, revisited, cfg.seed),
+        },
         "revisited": summary(revisited),
         "all": summary(pairs),
+        "comparisons_revisited": [
+            paired_bootstrap(revisited, "learned_gbm", other, cfg.bootstrap, cfg.seed)
+            for other in ("common_species", "gap_model", "learned_logistic")
+        ],
     }
 
 
@@ -187,12 +257,29 @@ def format_report(report: dict) -> str:
             "",
             f"{title}: {s['pairs']:,} pairs in {s['cells']:,} cells, "
             f"{s['new_records']:,} new records (base rate {s['base_rate']:.2%})",
-            f"{'scorer':<16}{'AUC':>7}{'AP':>8}"
+            f"{'scorer':<20}{'AUC':>7}{'AP':>8}"
             + "".join(f"{'P@' + k.split('_')[-1]:>9}" for k in ks),
         ]
         for r in s["scores"]:
             lines.append(
-                f"{r['scorer']:<16}{r['auc']:>7.3f}{r['average_precision']:>8.3f}"
+                f"{r['scorer']:<20}{r['auc']:>7.3f}{r['average_precision']:>8.3f}"
                 + "".join(f"{r[k]:>9.3f}" for k in ks)
             )
+    comps = report.get("comparisons_revisited", [])
+    if comps:
+        lines += ["", "AUC differences, revisited cells (95% interval, cells resampled):"]
+        lines += [
+            f"  {c['a']} - {c['b']:<18}{c['auc_difference']:>+8.3f}  "
+            f"[{c['ci95'][0]:+.3f}, {c['ci95'][1]:+.3f}]  better in {c['share_a_better']:.0%}"
+            for c in comps
+        ]
+    m = report.get("learned_model")
+    if m:
+        lines += [
+            "",
+            f"Learned models trained on {m['train_pairs']:,} pairs "
+            f"({m['train_positives']:,} new records in {m['train_label_year']}). "
+            "GBM permutation importance (AUC drop, revisited cells):",
+        ]
+        lines += [f"  {r['feature']:<22}{r['auc_drop']:>8.3f}" for r in m["feature_importance"]]
     return "\n".join(lines)

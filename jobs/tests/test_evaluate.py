@@ -1,4 +1,5 @@
 import math
+import random
 
 import polars as pl
 import pytest
@@ -7,11 +8,12 @@ from gapquest_jobs.evaluate import (
     EvalConfig,
     average_precision,
     evaluate,
+    paired_bootstrap,
     precision_at_k,
     roc_auc,
 )
 
-LAT0 = 40.0
+from .conftest import LAT0, cell_point
 
 
 def test_auc_perfect_inverse_and_ties():
@@ -31,28 +33,56 @@ def test_average_precision_and_precision_at_k():
 
 
 def _records() -> pl.DataFrame:
-    """A 7x7 block of ~1 km cells. Species 1 is everywhere in training except the
-    centre cell; in the hold-out year it turns up in the centre."""
+    """Synthetic region: 12x12 cells, 30 species of very different commonness,
+    2018-2022. Each species lives in a random subset of cells; each year every cell
+    gets a few records drawn from the species living there, weighted by commonness.
+    Common species therefore show up in new cells more often, which a learned model
+    can pick up."""
+    rng = random.Random(3)
+    weight = {s: 0.8**s for s in range(1, 31)}
+    lives = {
+        (cx, cy): [s for s in weight if rng.random() < 0.15 + 0.6 * weight[s]]
+        for cx in range(12)
+        for cy in range(12)
+    }
     rows = []
-    step = 1.0 / 111.0
-    for i in range(-3, 4):
-        for j in range(-3, 4):
-            lat, lon = LAT0 + i * step, -74.0 + j * step * 1.3
-            for k in range(3):
-                rows.append((2 if (i, j) == (0, 0) else 1, lat, lon, 2020 + k % 2))
-                rows.append((3, lat, lon, 2020))
-    rows += [(1, LAT0, -74.0, 2022)] * 2 + [(3, LAT0 + 3 * step, -74.0, 2022)] * 5
+    for year in range(2018, 2023):
+        for (cx, cy), present in lives.items():
+            if not present:
+                continue
+            w = [weight[s] for s in present]
+            for s in rng.choices(present, weights=w, k=rng.randint(2, 10)):
+                lat, lon = cell_point(4000 + cx, 4500 + cy)
+                rows.append((s, lat, lon, year, "Aves" if s % 2 else "Insecta"))
     return pl.DataFrame(
-        rows, schema=["species_key", "lat", "lon", "year"], orient="row"
-    ).with_columns(pl.lit("C").alias("class_name"))
+        rows, schema=["species_key", "lat", "lon", "year", "class_name"], orient="row"
+    )
 
 
-def test_evaluate_finds_the_held_out_record():
-    report = evaluate(_records(), LAT0, EvalConfig(holdout_year=2022, min_holdout_effort=1))
-    assert report["train_records"] + report["holdout_records"] == _records().height
+def test_evaluate_trains_and_compares_scorers():
+    records = _records()
+    cfg = EvalConfig(holdout_year=2022, min_holdout_effort=1, ks=(10, 50), bootstrap=20)
+    report = evaluate(records, LAT0, cfg)
+    assert report["train_records"] + report["holdout_records"] == records.height
     s = report["revisited"]
-    assert s["new_records"] == 1
-    names = [r["scorer"] for r in s["scores"]]
-    assert names == list(SCORERS)
-    gap = next(r for r in s["scores"] if r["scorer"] == "gap_model")
-    assert gap["precision_at_100"] > 0
+    assert s["new_records"] > 0
+    assert [r["scorer"] for r in s["scores"]] == list(SCORERS)
+    auc = {r["scorer"]: r["auc"] for r in s["scores"]}
+    assert auc["learned_gbm"] > 0.6
+    assert auc["learned_gbm"] > auc["random"]
+    m = report["learned_model"]
+    assert m["train_label_year"] == 2021 and m["train_positives"] > 0
+    assert {r["feature"] for r in m["feature_importance"]} == set(m["features"])
+    comp = report["comparisons_revisited"][0]
+    assert comp["ci95"][0] <= comp["auc_difference"] <= comp["ci95"][1]
+
+
+def test_paired_bootstrap_detects_a_clear_winner():
+    rows = []
+    for c in range(30):
+        for i in range(20):
+            y = int(i < 4)
+            rows.append((c, 0, y, 10 * y - 0.1 * i, float(i % 7)))
+    pairs = pl.DataFrame(rows, schema=["cx", "cy", "label", "good", "noise"], orient="row")
+    out = paired_bootstrap(pairs, "good", "noise", n=50)
+    assert out["auc_difference"] > 0.3 and out["ci95"][0] > 0 and out["share_a_better"] == 1.0
