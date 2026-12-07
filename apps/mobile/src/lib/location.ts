@@ -19,3 +19,16 @@ export async function getStartLocation(): Promise<LatLon & { label: string }> {
     return FALLBACK;
   }
 }
+
+/** Where the person is right now, for the on-site check of a search report.
+ * Returns null if location is denied or unavailable (the report is still saved). */
+export async function getCurrentLatLon(): Promise<LatLon | null> {
+  try {
+    const { status } = await Location.requestForegroundPermissionsAsync();
+    if (status !== "granted") return null;
+    const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
+    return { lat: pos.coords.latitude, lon: pos.coords.longitude };
+  } catch {
+    return null;
+  }
+}

@@ -27,6 +27,12 @@ export function whyLabel(q: Pick<Quest, "why" | "gap" | "taxon_group" | "p_find"
   }
 }
 
+/** Shown on a quest that people have searched without finding it. */
+export function missesLabel(misses: number | undefined): string | null {
+  if (!misses) return null;
+  return misses === 1 ? "Searched once, not found yet" : `Searched ${misses} times, not found yet`;
+}
+
 export function groupsOf(quests: Pick<Quest, "taxon_group">[]): string[] {
   const counts = new Map<string, number>();
   for (const q of quests) counts.set(q.taxon_group, (counts.get(q.taxon_group) ?? 0) + 1);

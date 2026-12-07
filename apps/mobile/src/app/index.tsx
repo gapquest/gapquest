@@ -123,7 +123,12 @@ export default function QuestsScreen() {
         ) : undefined
       }
       renderItem={({ item }) => (
-        <QuestCard quest={item} selected={item.id === selectedId} onPress={() => select(item.id)} />
+        <QuestCard
+          quest={item}
+          selected={item.id === selectedId}
+          onPress={() => select(item.id)}
+          onReported={() => setAttempt((n) => n + 1)}
+        />
       )}
     />
   );

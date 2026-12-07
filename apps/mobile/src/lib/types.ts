@@ -24,6 +24,10 @@ export interface Quest {
   distance_km: number;
   score: number;
   why: "value" | "near" | "taste" | "rare";
+  /** On-site "searched, not found" reports so far. */
+  misses?: number;
+  /** Chance the species lives in the cell, after any search reports. */
+  p_present?: number | null;
 }
 
 export interface QuestList {

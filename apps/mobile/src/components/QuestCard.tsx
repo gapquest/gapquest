@@ -1,16 +1,20 @@
 import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
 
-import { formatDistance, questTitle, whyLabel } from "../lib/format";
+import { formatDistance, missesLabel, questTitle, whyLabel } from "../lib/format";
 import type { Quest } from "../lib/types";
 import { colors, radius } from "../theme";
+import { ReportPanel } from "./ReportPanel";
 
 interface Props {
   quest: Quest;
   selected: boolean;
   onPress: () => void;
+  /** Called after a counted report, so the list can refresh. */
+  onReported?: () => void;
 }
 
-export function QuestCard({ quest, selected, onPress }: Props) {
+export function QuestCard({ quest, selected, onPress, onReported }: Props) {
+  const searched = missesLabel(quest.misses);
   return (
     <Pressable
       onPress={onPress}
@@ -41,10 +45,14 @@ export function QuestCard({ quest, selected, onPress }: Props) {
           {whyLabel(quest)}
         </Text>
       </View>
+      {searched ? <Text style={styles.searched}>{searched}</Text> : null}
       {selected ? (
-        <Text style={styles.link} onPress={() => Linking.openURL(quest.gbif_url)}>
-          About this species on GBIF →
-        </Text>
+        <>
+          <ReportPanel questId={quest.id} onCounted={() => onReported?.()} />
+          <Text style={styles.link} onPress={() => Linking.openURL(quest.gbif_url)}>
+            About this species on GBIF →
+          </Text>
+        </>
       ) : null}
     </Pressable>
   );
@@ -78,4 +86,5 @@ const styles = StyleSheet.create({
   meta: { color: colors.muted, fontSize: 13 },
   dot: { color: colors.muted },
   link: { color: colors.amber, marginTop: 10, fontSize: 13, fontWeight: "600" },
+  searched: { color: colors.amber, fontSize: 12, marginTop: 8 },
 });

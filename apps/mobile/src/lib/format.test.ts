@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { formatDistance, groupsOf, questTitle, whyLabel } from "./format.ts";
+import { formatDistance, groupsOf, missesLabel, questTitle, whyLabel } from "./format.ts";
 
 test("questTitle prefers the common name", () => {
   assert.equal(questTitle({ common_name: "Wood Frog", scientific_name: "Lithobates sylvaticus" }), "Wood Frog");
@@ -22,6 +22,12 @@ test("whyLabel explains the top reason", () => {
     whyLabel({ why: "value", gap: 0.3, taxon_group: "Birds", p_find: 0.184 }),
     "18% chance a visit records it; either answer helps",
   );
+});
+
+test("missesLabel", () => {
+  assert.equal(missesLabel(0), null);
+  assert.equal(missesLabel(1), "Searched once, not found yet");
+  assert.equal(missesLabel(3), "Searched 3 times, not found yet");
 });
 
 test("groupsOf orders by frequency", () => {

@@ -6,6 +6,9 @@
 * P(detect) is the quest's per-species `p_detect` when the nightly job provides it
   (see jobs/detectability.py), else TYPICAL_DETECT. Per-person detectability
   comes later.
+* Each on-site "searched, not found" report (`misses`) lowers P(present) with the
+  same Bayes update the information gain assumes (`posterior_after_miss`), so a
+  searched quest becomes less certain or less worth a visit, right away.
 * P(person goes) falls with distance and rises for species groups they like.
 * Information gain (voi.py) counts both a find and a search that finds nothing.
 
@@ -25,7 +28,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from .ranking import haversine_km
-from .voi import TYPICAL_DETECT, expected_info_gain, presence_from_find
+from .voi import TYPICAL_DETECT, expected_info_gain, posterior_after_miss, presence_from_find
 
 
 @dataclass(frozen=True)
@@ -68,6 +71,8 @@ def rank_quests_voi(
         fav = q.get("taxon_group") in favs
         p_detect = float(q.get("p_detect") or w.p_detect)
         p_present = presence_from_find(float(q["p_find"]), p_detect)
+        for _ in range(int(q.get("misses") or 0)):
+            p_present = posterior_after_miss(p_present, p_detect)
         gain = expected_info_gain(p_present, p_detect)
         go = p_go(d, fav, w)
         pool.append(

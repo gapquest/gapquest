@@ -3,6 +3,7 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 from gapquest_api.main import app
+from gapquest_api.reports import SqliteReportStore, get_report_store
 from gapquest_api.store import JsonQuestStore, get_store
 
 QUESTS = {
@@ -32,13 +33,21 @@ QUESTS = {
 }
 
 
+@pytest.fixture(autouse=True)
+def report_store(tmp_path):
+    """Every test gets its own empty reports database."""
+    store = SqliteReportStore(tmp_path / "reports.sqlite")
+    app.dependency_overrides[get_report_store] = lambda: store
+    yield store
+    app.dependency_overrides.clear()
+
+
 @pytest.fixture
-def client(tmp_path):
+def client(tmp_path, report_store):
     path = tmp_path / "quests.json"
     path.write_text(json.dumps(QUESTS))
     app.dependency_overrides[get_store] = lambda: JsonQuestStore(path)
     yield TestClient(app)
-    app.dependency_overrides.clear()
 
 
 def test_health(client):
@@ -75,6 +84,7 @@ def test_voi_ranker_is_default_when_snapshot_has_p_find(tmp_path):
     path = tmp_path / "quests.json"
     path.write_text(json.dumps(data))
     app.dependency_overrides[get_store] = lambda: JsonQuestStore(path)
+    app.dependency_overrides[get_report_store] = lambda: SqliteReportStore(tmp_path / "r.sqlite")
     c = TestClient(app)
     voi = c.get("/v1/quests", params={"lat": 40.0, "lon": -74.5}).json()
     assert voi["ranker"] == "voi"
@@ -90,3 +100,69 @@ def test_falls_back_to_weighted_without_p_find(client):
     assert (
         client.get("/v1/quests", params={"lat": 40, "lon": -74.5, "ranker": "x"}).status_code == 422
     )
+
+
+def _voi_client(tmp_path):
+    data = json.loads(json.dumps(QUESTS))
+    for i, q in enumerate(data["quests"]):
+        q["p_find"] = 0.1 + 0.02 * i
+        q["p_detect"] = 0.6
+        q["info_gain"] = 0.3
+    path = tmp_path / "voi.json"
+    path.write_text(json.dumps(data))
+    app.dependency_overrides[get_store] = lambda: JsonQuestStore(path)
+    return TestClient(app)
+
+
+def _report(c, quest, outcome, lat=None, lon=None, client_id="install-0001", minutes=20):
+    body = {"quest_id": quest, "outcome": outcome, "minutes": minutes, "client_id": client_id}
+    if lat is not None:
+        body |= {"lat": lat, "lon": lon}
+    return c.post("/v1/reports", json=body)
+
+
+def test_on_site_miss_lowers_presence_and_shows_in_list(tmp_path, report_store):
+    c = _voi_client(tmp_path)
+    qid = "us-nj:1:2:2"  # at lat 40.02, lon -74.5
+    r = _report(c, qid, "not_found", lat=40.021, lon=-74.501)
+    assert r.status_code == 201
+    out = r.json()
+    assert out["on_site"] and out["counted"] and out["distance_m"] < 200
+    assert out["p_present_after"] < out["p_present_before"]
+    listed = {
+        q["id"]: q for q in c.get("/v1/quests", params={"lat": 40.0, "lon": -74.5}).json()["quests"]
+    }
+    assert listed[qid]["misses"] == 1
+    # The position is used for the check only; it is not stored.
+    (row,) = report_store.all()
+    assert "lat" not in row and "lon" not in row and row["distance_m"] < 200
+
+
+def test_on_site_find_removes_the_quest(tmp_path):
+    c = _voi_client(tmp_path)
+    qid = "us-nj:1:3:3"
+    assert _report(c, qid, "found", lat=40.03, lon=-74.5).json()["counted"]
+    ids = [
+        q["id"] for q in c.get("/v1/quests", params={"lat": 40.0, "lon": -74.5}).json()["quests"]
+    ]
+    assert qid not in ids
+
+
+def test_off_site_report_is_saved_but_not_counted(tmp_path, report_store):
+    c = _voi_client(tmp_path)
+    out = _report(c, "us-nj:1:2:2", "not_found", lat=40.5, lon=-74.5).json()
+    assert not out["on_site"] and not out["counted"]
+    assert _report(c, "us-nj:1:4:4", "found", client_id="install-0002").json()["counted"] is False
+    listed = c.get("/v1/quests", params={"lat": 40.0, "lon": -74.5}).json()["quests"]
+    assert all(q["misses"] == 0 for q in listed) and len(listed) == 5
+    assert len(report_store.all()) == 2
+
+
+def test_report_validation_and_duplicates(tmp_path):
+    c = _voi_client(tmp_path)
+    assert _report(c, "nope", "found").status_code == 404
+    assert _report(c, "us-nj:1:2:2", "maybe").status_code == 422
+    assert _report(c, "us-nj:1:2:2", "found", minutes=0).status_code == 422
+    assert _report(c, "us-nj:1:2:2", "found", client_id="bad id!").status_code == 422
+    assert _report(c, "us-nj:1:2:2", "not_found").status_code == 201
+    assert _report(c, "us-nj:1:2:2", "not_found").status_code == 409
