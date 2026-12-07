@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 from pathlib import Path
 
 import polars as pl
 
+from .evaluate import EvalConfig, evaluate, format_report
 from .gaps import GapParams, cell_summary, score_gaps
 from .gbif import fetch_region, fetch_vernacular_names
 from .quests import build_quests, write_outputs
@@ -49,6 +51,25 @@ def refresh(args: argparse.Namespace) -> None:
     log.info("wrote %d quests to %s", quests.height, path)
 
 
+def run_evaluate(args: argparse.Namespace) -> None:
+    region = get_region(args.region)
+    path = Path(args.records or f"data/sample/{region.slug}/records.parquet")
+    records = pl.read_parquet(path)
+    year = args.holdout_year or int(records["year"].max())
+    cfg = EvalConfig(holdout_year=year, min_holdout_effort=args.min_holdout_effort)
+    report = {
+        "region": region.slug,
+        "records_file": path.name,
+        **evaluate(records, region.center[0], cfg),
+    }
+    print(format_report(report))
+    if args.out:
+        out = Path(args.out)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps(report, indent=2) + "\n")
+        log.info("wrote %s", out)
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="gapquest-jobs")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -61,6 +82,15 @@ def main(argv: list[str] | None = None) -> None:
     r.add_argument("--records", help="use a local records parquet instead of GBIF")
     r.add_argument("--no-names", action="store_true", help="skip common-name lookup")
     r.set_defaults(func=refresh)
+    e = sub.add_parser("evaluate", help="hold-out test of the gap model against baselines")
+    e.add_argument("--region", default="us-nj")
+    e.add_argument(
+        "--records", help="records parquet (default: data/sample/<region>/records.parquet)"
+    )
+    e.add_argument("--holdout-year", type=int, help="year to hide (default: latest year)")
+    e.add_argument("--min-holdout-effort", type=int, default=5)
+    e.add_argument("--out", help="write the full report as JSON here")
+    e.set_defaults(func=run_evaluate)
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     args.func(args)

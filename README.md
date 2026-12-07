@@ -95,7 +95,7 @@ Interactive docs at `/docs` when the API is running.
 - [x] Map + list app on iOS, Android and web
 - [ ] Supabase storage and PostGIS queries
 - [ ] Sign-in, favourite taxa, quest completion through iNaturalist
-- [ ] Hold-out evaluation of the gap model
+- [x] Hold-out evaluation of the gap model ([results](docs/gap-scoring.md#hold-out-evaluation-new-jersey-2026))
 - [x] Value-of-information scoring module (`ml/src/gapquest_ml/voi.py`)
 - [ ] Learned ranker (LightGBM + MLflow)
 - [ ] AI helpers: similar-species image embeddings, pgvector matching, species-ID helper

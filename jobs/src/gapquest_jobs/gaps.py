@@ -45,13 +45,27 @@ class GapParams:
     min_cell_effort: int = 1
     # Drop species with fewer records than this region-wide (likely misIDs).
     min_species_records: int = 3
+    # Survey effort counted per taxonomic class ("class_name") instead of across all
+    # records (None). With per-class effort, bird checklists no longer count as a
+    # search for plants ("target-group" effort in species-distribution modelling).
+    effort_group: str | None = None
+
+
+def _with_group(records: pl.DataFrame, effort_group: str | None) -> pl.DataFrame:
+    """species_key, lat, lon and an effort-group column `g`."""
+    if effort_group and effort_group in records.columns:
+        fallback = [c for c in ("kingdom",) if c in records.columns]
+        g = pl.coalesce([pl.col(effort_group), *map(pl.col, fallback), pl.lit("other")])
+    else:
+        g = pl.lit("all")
+    return records.select("species_key", "lat", "lon", g.alias("g"))
 
 
 def score_gaps(records: pl.DataFrame, lat0: float, params: GapParams | None = None) -> pl.DataFrame:
     """Return one row per (species, cell) gap with columns
     species_key, cx, cy, lat, lon, psi, detect, effort, gap."""
     p = params or GapParams()
-    rec = add_cells(records.select("species_key", "lat", "lon"), lat0, p.cell_km)
+    rec = add_cells(_with_group(records, p.effort_group), lat0, p.cell_km)
 
     # Species with too few records are dropped before anything else.
     keep = (
@@ -62,12 +76,16 @@ def score_gaps(records: pl.DataFrame, lat0: float, params: GapParams | None = No
     )
     rec = rec.join(keep, on="species_key")
 
-    effort = rec.group_by("cx", "cy").agg(pl.len().cast(pl.Float64).alias("effort"))
-    occ = rec.group_by("species_key", "cx", "cy").agg(pl.len().alias("n"))
+    # Each species belongs to one effort group (its most common one).
+    species_group = rec.group_by("species_key").agg(pl.col("g").mode().first())
+    rec = rec.drop("g").join(species_group, on="species_key")
 
-    # Detectability d(s): share of records in the cells where s was found.
+    effort = rec.group_by("g", "cx", "cy").agg(pl.len().cast(pl.Float64).alias("effort"))
+    occ = rec.group_by("species_key", "g", "cx", "cy").agg(pl.len().alias("n"))
+
+    # Detectability d(s): share of records (of its group) in the cells where s was found.
     detect = (
-        occ.join(effort, on=["cx", "cy"])
+        occ.join(effort, on=["g", "cx", "cy"])
         .group_by("species_key")
         .agg((pl.col("n").sum() / pl.col("effort").sum()).alias("detect"))
     )
@@ -84,14 +102,14 @@ def score_gaps(records: pl.DataFrame, lat0: float, params: GapParams | None = No
             .agg(pl.col("w").sum())
         )
 
-    surveyed_w = spread(effort.select("cx", "cy"), []).rename({"w": "surveyed_w"})
-    occupied_w = spread(occ.select("species_key", "cx", "cy"), ["species_key"]).rename(
+    surveyed_w = spread(effort.select("g", "cx", "cy"), ["g"]).rename({"w": "surveyed_w"})
+    occupied_w = spread(occ.select("species_key", "g", "cx", "cy"), ["species_key", "g"]).rename(
         {"w": "occupied_w"}
     )
 
     cand = (
-        occupied_w.join(surveyed_w, on=["cx", "cy"])
-        .join(effort.filter(pl.col("effort") >= p.min_cell_effort), on=["cx", "cy"])
+        occupied_w.join(surveyed_w, on=["g", "cx", "cy"])
+        .join(effort.filter(pl.col("effort") >= p.min_cell_effort), on=["g", "cx", "cy"])
         .join(occ.select("species_key", "cx", "cy"), on=["species_key", "cx", "cy"], how="anti")
         .join(detect, on="species_key")
     )
