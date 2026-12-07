@@ -4,6 +4,8 @@
 node_modules/
 
 # Expo
+# Copied from node_modules by scripts/copy-maplibre-worker.mjs (postinstall)
+public/maplibre-gl-worker.mjs
 .expo/
 dist/
 web-build/

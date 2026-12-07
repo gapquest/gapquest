@@ -8,6 +8,10 @@ import { View } from "react-native";
 import { MAP_STYLE_URL, questCirclePaint, questsToGeoJSON } from "../lib/geojson";
 import type { QuestMapProps } from "./QuestMap.types";
 
+// Metro cannot resolve MapLibre's worker next to its script, so it is served from
+// public/ (copied there on npm install by scripts/copy-maplibre-worker.mjs).
+maplibregl.setWorkerUrl("/maplibre-gl-worker.mjs");
+
 export default function QuestMap({ quests, center, selectedId, onSelect }: QuestMapProps) {
   const container = useRef<HTMLDivElement | null>(null);
   const map = useRef<maplibregl.Map | null>(null);
