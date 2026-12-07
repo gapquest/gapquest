@@ -40,6 +40,7 @@ flowchart LR
 
 Full diagram and design notes: [docs/architecture.md](docs/architecture.md).
 ML/AI, MLOps, the recommendation method and what is new: [docs/system-design.md](docs/system-design.md).
+What is new about the recommender, with a worked example: [docs/novelty.md](docs/novelty.md).
 
 The first region is **New Jersey, USA**.
 

@@ -143,6 +143,8 @@ flowchart TB
 
 ## 5. What is new (the research contribution)
 
+Full write-up with a worked example and evaluation plan: [novelty.md](novelty.md).
+
 **Closest prior work, to cite honestly:**
 * **Avicaching** (Xue et al., Cornell, AAMAS 2016) gave eBird birders points for
   visiting under-sampled *locations*. That was birds only, used one score per location
