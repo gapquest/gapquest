@@ -15,6 +15,11 @@ def _row(year, **over):
         "ece_isotonic": 0.005,
         "auc_gbm": 0.75,
         "auc_isotonic": 0.749,
+        "ece_centred": 0.004,
+        "auc_centred": 0.75,
+        "top_distinct_raw": 900,
+        "top_distinct_isotonic": 8,
+        "top_distinct_centred": 880,
         "voi_bits_per_user": 0.6,
         "weighted_bits_per_user": 0.3,
         "voi_fixed_bits_per_user": 0.4,
@@ -41,6 +46,8 @@ def test_summarise_counts_years_each_claim_held():
     assert claims["gbm_beats_common"]["held_in"] == [2024]
     assert claims["weighted_found_more"]["years_held"] == 1
     assert claims["voi_teaches_more"]["years_held"] == 2
+    assert claims["calibration_keeps_top_apart"]["years_held"] == 2
+    assert claims["isotonic_ties_top"]["years_held"] == 2
 
 
 def test_backtest_runs_end_to_end():

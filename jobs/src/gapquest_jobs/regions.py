@@ -28,6 +28,14 @@ REGIONS: dict[str, Region] = {
         gadm_gid="USA.31_1",
         bbox=(-75.56, 38.93, -73.89, 41.36),
     ),
+    # Second region: similar size and recorder density to New Jersey, so the same
+    # download cap gives comparable data; used to test whether results carry over.
+    "us-ma": Region(
+        slug="us-ma",
+        name="Massachusetts, USA",
+        gadm_gid="USA.22_1",
+        bbox=(-73.51, 41.18, -69.86, 42.89),
+    ),
 }
 
 

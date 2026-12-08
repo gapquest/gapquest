@@ -10,12 +10,14 @@ production:
    current gap.
 
 3. Calibrate: the model trained one year earlier (labels from Y-1) is scored on
-   year Y, and an isotonic map (an increasing step function) learns how its
-   probabilities compare with what was found. The model's errors repeat from year
-   to year, so the same map is applied to the new model's predictions. The map
-   changes the numbers, not the order of the pairs (some neighbours may tie).
-   Isotonic beat Platt scaling where the ranker picks, in the far upper tail
-   (see `calibration.py` and docs/gap-scoring.md).
+   year Y, and a centred isotonic map (an increasing step function, with the
+   step centres joined by straight lines) learns how its probabilities compare
+   with what was found. The model's errors repeat from year to year, so the same
+   map is applied to the new model's predictions. The map changes the numbers,
+   not the order of the pairs, and (unlike plain isotonic) does not tie
+   neighbours, so the top quests keep different `p_find` values. It was the
+   closest to what was found among the top predictions in both regions (see
+   `calibration.py` and docs/gap-scoring.md).
    Needs three years of records; with fewer, `p_find` is left uncalibrated.
 
 The result, `p_find`, answers "if someone looks in this cell, will they record this
@@ -113,7 +115,7 @@ def train_p_find(
     params: GapParams | None = None,
     min_label_effort: int = 5,
     seed: int = 7,
-    calibration: str | None = "isotonic",
+    calibration: str | None = "centred",
 ) -> PFindModel | None:
     """Train on the latest year and calibrate with the previous model's errors on it.
     Returns None if there is too little history."""
@@ -159,12 +161,12 @@ def predict_p_find(
     params: GapParams | None = None,
     min_label_effort: int = 5,
     seed: int = 7,
-    calibration: str | None = "isotonic",
+    calibration: str | None = "centred",
     model: PFindModel | None = None,
 ) -> pl.DataFrame:
     """Add `p_find` to `gaps` (scored from all `records`). Trains a model unless one is
     given. `p_find` is null if there is too little history to train on.
-    `calibration` is "isotonic", "platt" or None."""
+    `calibration` is "centred", "isotonic", "platt" or None."""
     params = params or GapParams()
     model = model or train_p_find(records, lat0, params, min_label_effort, seed, calibration)
     if model is None:

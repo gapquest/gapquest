@@ -47,7 +47,10 @@ export default function QuestsScreen() {
         // Outside the region with data and nothing nearby: show the demo area instead
         // of an empty list.
         if (where !== FALLBACK && shouldUseDemoLocation(where, d.region.bbox, d.quests.length)) {
-          setWhere({ ...FALLBACK, label: `${FALLBACK.label}; quests cover ${d.region.name} only so far` });
+          setWhere({
+            ...FALLBACK,
+            label: `${FALLBACK.label}; no quests near you yet (nearest region: ${d.region.name})`,
+          });
           return;
         }
         setData(d);

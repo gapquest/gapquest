@@ -159,19 +159,27 @@ sort quests, so "18%" must mean 18%. Without calibration, the model's 1,000 most
 confident pairs in 2026 were predicted at 20.1% and found at 13.7%.
 
 **How.** A calibration map takes the model's score and returns the rate actually
-seen. It is learned on a year the model did not train on, and two kinds are tested:
-isotonic regression (any increasing step function) and Platt scaling (a logistic
-regression on the log-odds). Both keep the model's order of pairs. All options are
-tested on 2026 (47,983 pairs in revisited cells, base rate 2.33%):
+seen. It is learned on a year the model did not train on, and three kinds are
+tested:
 
-| Option | AUC | Brier | Calibration error (ECE) | Top 1,000: predicted / found |
-| --- | --- | --- | --- | --- |
-| Newest model (2025 labels), no map, as served before | 0.779 | 0.02229 | 0.0056 | 20.1% / 13.7% |
-| Model one year older (2024 labels), no map | 0.761 | 0.02264 | 0.0070 | 20.6% / 10.2% |
-| One year older + isotonic map learned on 2025 | 0.761 | 0.02236 | 0.0067 | 13.4% / 10.9% |
-| One year older + Platt map learned on 2025 | 0.761 | 0.02239 | 0.0066 | 15.9% / 10.2% |
-| **Newest model + isotonic map from the older model's 2025 errors** | 0.778 | **0.02211** | 0.0037 | **13.7% / 12.6%** |
-| Newest model + Platt map from the older model's 2025 errors | **0.779** | 0.02213 | **0.0035** | 15.6% / 13.7% |
+* isotonic regression: any increasing step function;
+* centred isotonic: the same steps, with straight lines joining the centre of each
+  step, so neighbours are not tied;
+* Platt scaling: a logistic regression on the log-odds.
+
+None of them reverses the model's order of pairs. All options are tested on 2026
+(47,983 pairs in revisited cells, base rate 2.33%). "Different values" counts how
+many different `p_find` values the 1,000 most confident pairs get:
+
+| Option | AUC | Brier | Calibration error (ECE) | Top 1,000: predicted / found | Different values in top 1,000 |
+| --- | --- | --- | --- | --- | --- |
+| Newest model (2025 labels), no map | 0.779 | 0.02229 | 0.0056 | 20.1% / 13.7% | 933 |
+| Model one year older (2024 labels), no map | 0.761 | 0.02264 | 0.0070 | 20.6% / 10.2% | 951 |
+| One year older + isotonic map learned on 2025 | 0.761 | 0.02236 | 0.0067 | 13.4% / 10.9% | 10 |
+| One year older + Platt map learned on 2025 | 0.761 | 0.02239 | 0.0066 | 15.9% / 10.2% | 945 |
+| Newest model + isotonic map from the older model's 2025 errors | 0.778 | **0.02211** | 0.0037 | 13.7% / 12.6% | 5 |
+| **Newest model + centred isotonic map (served)** | **0.779** | 0.02213 | **0.0034** | **12.8% / 13.7%** | 928 |
+| Newest model + Platt map from the older model's 2025 errors | **0.779** | 0.02213 | 0.0035 | 15.6% / 13.7% | 936 |
 
 **What it shows**
 
@@ -180,16 +188,25 @@ tested on 2026 (47,983 pairs in revisited cells, base rate 2.33%):
 * **The model's errors repeat from year to year.** A map learned from last year's
   model's mistakes also corrects this year's model. Calibration error falls by about
   a third, Brier score improves, and AUC stays the same.
-* **Isotonic is used.** Platt is a straight line on the log-odds scale, so it cannot
-  correct the far upper tail. That tail is where the information-gain ranker picks
-  its quests (`p_find` near 0.25, where a visit is most informative). In the ranker
-  comparison (run at the time, before per-species detectability), the gap between
-  predicted and found on VOI's picks was +3 points
-  with isotonic, +7 with Platt and +7 with no map. Each person's list also taught
-  the most with isotonic: 0.58 bits, against 0.50 with Platt and 0.57 with no map.
+* **Platt is too high at the top.** It is a straight line on the log-odds scale,
+  so it cannot correct the far upper tail, which is where the information-gain
+  ranker picks its quests. On the top 1,000 it predicted 15.6% against 13.7% found.
+* **Plain isotonic ties the top quests.** Its top step is its widest, because few
+  pairs score that high. The 1,000 most confident pairs got only 5 different
+  values, and in Massachusetts all 3,000 published quests got the same `p_find`
+  (0.169), so the model no longer told them apart. This held in every year and
+  both regions of the backtest (3 to 17 values in the top 1,000).
+* **Centred isotonic is served.** It keeps the isotonic level (calibration error
+  0.0034 against 0.0037) and the model's full order (AUC 0.779, as with no map),
+  and its top 1,000 were the closest to what was found (12.8% against 13.7%; in
+  Massachusetts 8.9% against 9.0%). Above the centre of the top step there is no
+  evidence that higher scores are found more often, so the map stays flat there:
+  in Massachusetts 388 of 3,000 quests share the top value, and detectability and
+  the gap order them.
 
 The nightly job therefore trains on the latest year L and learns the map from the
 model trained on L-1, scored on L ([`predict.py`](../jobs/src/gapquest_jobs/predict.py)).
+Run the comparison with `uv run gapquest-jobs calibration --region us-nj` (or `us-ma`).
 It needs three years of records; with fewer, `p_find` is not calibrated.
 
 ## Detectability per species (New Jersey, 2026)
@@ -242,7 +259,7 @@ marked down for being recorded less. The 0.5 level is still an assumption, becau
 GBIF cannot measure targeted searches; GapQuest's "searched, not found" reports are
 meant to measure it.
 
-**Effect.** The published quests now lean to plants (71% plants, 24% birds), led by
+**Effect.** The published quests now lean to plants (71% plants, 23% birds), led by
 plants that are easy to spot, such as American beech, American holly and skunk
 cabbage. Plants are under-recorded compared with birds, so this fits GapQuest's
 purpose. Each person's top 10 stays close to the weighted ranker's mix (see below).
@@ -255,7 +272,7 @@ code: [`compare_rankers.py`](../jobs/src/gapquest_jobs/compare_rankers.py).
 
 **Setup.** Build each quest pool from records before 2026, exactly as the nightly
 job would have on 1 January 2026. The learned model is trained on 2025 labels, the
-isotonic map from the 2024 model's errors on 2025 calibrates `p_find`, and
+centred isotonic map from the 2024 model's errors on 2025 calibrates `p_find`, and
 detectability comes from 2023–2025. Place 300 simulated people at the centres of
 cells that real people revisited in 2026 (≥ 5 records). Rank each pool for each
 person and take the top 10. Then check what happened in 2026. Three rankers:
@@ -264,35 +281,36 @@ per-species detectability (what the app serves).
 
 | Top 10 per person | Weighted | VOI, fixed 0.5 | VOI, per-species (served) |
 | --- | --- | --- | --- |
-| Quests in cells people revisited in 2026 | 213 | **601** | 419 |
-| Found rate in those cells | **20.7%** | 12.8% | 13.6% |
-| Model's predicted find rate for the same quests | 10.3% | 15.7% | 14.8% |
-| Bits learned per visited quest (actual outcome) | 0.341 | 0.342 | **0.404** |
-| Bits learned per person (whole list) | 0.242 | **0.685** | 0.565 |
-| Expected bits per quest | 0.309 | 0.375 | **0.413** |
+| Quests in cells people revisited in 2026 | 213 | **685** | 557 |
+| Found rate in those cells | **20.7%** | 13.7% | 16.0% |
+| Model's predicted find rate for the same quests | 9.8% | 13.4% | 14.5% |
+| Bits learned per visited quest (actual outcome) | 0.333 | 0.348 | **0.391** |
+| Bits learned per person (whole list) | 0.236 | **0.795** | 0.726 |
+| Expected bits per quest | 0.303 | 0.358 | **0.387** |
 | Different species in the list | 6.3 | **10.0** | 9.9 |
-| Mean distance | 4.9 km | **3.2 km** | 4.2 km |
-| Birds / plants in the lists | 35% / 51% | 48% / 32% | 34% / 50% |
+| Mean distance | 4.9 km | **3.3 km** | 4.0 km |
+| Birds / plants in the lists | 35% / 51% | 45% / 37% | 33% / 50% |
 
 "Bits learned" uses the actual 2026 outcome. A find removes all doubt about the
 pair. A miss in a visited cell lowers the belief that the species is there. All
 three lists are scored against the same belief: the learned `p_find` with
 per-species detectability. Under the old fixed 0.5 the per-person bits are
-0.23, 0.58 and 0.41.
+0.22, 0.69 and 0.54.
 
 **What it shows**
 
 * **Both VOI rankers teach far more per person than the weighted ranker**
-  (0.69 and 0.56 against 0.24 bits), with 10 different species instead of 6.
-* **Per-species detectability makes each visit more informative** (0.404 against
-  0.342 bits per visited quest; more in all 6 backtest years). It also keeps the
-  lists balanced (34% birds against 48% with the fixed 0.5).
+  (0.80 and 0.73 against 0.24 bits), with 10 different species instead of 6.
+* **Per-species detectability makes each visit more informative** (0.391 against
+  0.348 bits per visited quest; more in all 6 backtest years in both regions). It
+  also keeps the lists balanced (33% birds against 45% with the fixed 0.5).
 * **Per person, the two VOI rankers are about even.** In 2026 the fixed 0.5 teaches
   more per person, because more of its quests sit in the busy cells where 2026's
-  recorders happened to go; across six years each version wins three. Whether
+  recorders happened to go; across six years each version wins three (four of six
+  in Massachusetts). Whether
   GapQuest users go where a quest sends them is what the field test will show.
 * **The weighted ranker's quests are found most often in 2026**
-  (21% against 13% and 14%), but only in 3 of 6 years.
+  (21% against 14% and 16%), but only in 4 of 6 years (6 of 6 in Massachusetts).
 
 **Caveats.** Expected bits favour VOI by design, because VOI maximises them. People
 are placed in revisited cells, which favours quests in busy places. The level of
@@ -302,8 +320,9 @@ an interleaving test with real users.
 The app uses VOI with per-species detectability by default, and `ranker=weighted`
 stays available for comparison.
 
-**Next.** Measure targeted detectability with "searched, not found" reports; repeat
-the tests in a second region. All reports can be logged to MLflow with `--track`.
+**Next.** Measure targeted detectability with "searched, not found" reports. All
+reports can be logged to MLflow with `--track`. The same tests in a second region:
+[Massachusetts](#second-region-massachusetts-20212026).
 
 ## Backtest across years (New Jersey, 2021–2026)
 
@@ -319,12 +338,12 @@ years plus some history before them, and the records start in 2017.
 
 | Hidden year | AUC learned | AUC commonness | AUC gap model | Lift over commonness (95% low) | ECE raw → calibrated | Detectability AUC within class | Bits per person: weighted / VOI 0.5 / VOI per species | Bits per visited quest: VOI 0.5 / per species |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2021 | 0.717 | 0.727 | 0.641 | -0.010 (-0.024) | 0.0193 → 0.0105 | 0.71 | 0.82 / 1.10 / 1.34 | 0.36 / **0.45** |
-| 2022 | 0.709 | 0.703 | 0.587 | +0.006 (-0.009) | 0.0147 → 0.0061 | 0.69 | 0.46 / 0.83 / 0.88 | 0.39 / **0.45** |
-| 2023 | 0.705 | 0.715 | 0.585 | -0.010 (-0.028) | 0.0115 → 0.0073 | 0.69 | 0.29 / 0.72 / 0.66 | 0.36 / **0.39** |
-| 2024 | 0.735 | 0.722 | 0.618 | +0.014 (+0.002) | 0.0041 → 0.0076 | 0.68 | 0.31 / 0.58 / 0.50 | 0.27 / **0.31** |
-| 2025 | 0.750 | 0.720 | 0.578 | +0.031 (+0.015) | 0.0042 → 0.0036 | 0.69 | 0.37 / 0.78 / 0.83 | 0.37 / **0.42** |
-| 2026 | 0.779 | 0.753 | 0.616 | +0.026 (+0.013) | 0.0056 → 0.0037 | 0.71 | 0.24 / 0.69 / 0.56 | 0.34 / **0.40** |
+| 2021 | 0.717 | 0.727 | 0.641 | -0.010 (-0.024) | 0.0193 → 0.0102 | 0.71 | 0.82 / 1.20 / 1.39 | 0.36 / **0.45** |
+| 2022 | 0.709 | 0.703 | 0.587 | +0.006 (-0.009) | 0.0147 → 0.0061 | 0.69 | 0.45 / 0.77 / 0.95 | 0.40 / **0.45** |
+| 2023 | 0.705 | 0.715 | 0.585 | -0.010 (-0.028) | 0.0115 → 0.0072 | 0.69 | 0.29 / 0.72 / 0.67 | 0.36 / **0.38** |
+| 2024 | 0.735 | 0.722 | 0.618 | +0.014 (+0.002) | 0.0041 → 0.0074 | 0.68 | 0.32 / 0.58 / 0.56 | 0.28 / **0.32** |
+| 2025 | 0.750 | 0.720 | 0.578 | +0.031 (+0.015) | 0.0042 → 0.0027 | 0.69 | 0.37 / 0.74 / 0.88 | 0.35 / **0.43** |
+| 2026 | 0.779 | 0.753 | 0.616 | +0.026 (+0.013) | 0.0056 → 0.0034 | 0.71 | 0.24 / 0.79 / 0.73 | 0.35 / **0.39** |
 
 **How often each claim held:**
 
@@ -333,8 +352,10 @@ years plus some history before them, and the records start in 2017.
 | Learned model beats species commonness (95% interval above zero) | 3 of 6 |
 | Learned model beats the hand-built gap model (95% interval above zero) | 6 of 6 |
 | Promotion gate passes (must beat the gap model, the fallback) | 6 of 6 |
-| Isotonic map lowers calibration error (ECE) | 5 of 6 |
+| Served calibration map (centred isotonic) lowers calibration error (ECE) | 5 of 6 |
 | Calibration costs at most 0.005 AUC | 6 of 6 |
+| Served map keeps the top 1,000 predictions apart (at least 80% as many values as raw) | 6 of 6 |
+| Plain isotonic ties the top 1,000 predictions (fewer than 50 different values) | 6 of 6 |
 | Per-species detectability predicts re-finds better than a fixed 0.5 (Brier) | 6 of 6 |
 | Per-species detectability predicts re-finds better than one rate per class (Brier) | 6 of 6 |
 | VOI lists teach more per person than weighted lists | 6 of 6 |
@@ -343,7 +364,7 @@ years plus some history before them, and the records start in 2017.
 | VOI with per-species detectability teaches more per visited quest than fixed 0.5 | 6 of 6 |
 | Per-species detectability does not shift lists toward birds (at most +5 points) | 6 of 6 |
 | VOI lists hold more different species | 6 of 6 |
-| Weighted quests are found more often | 3 of 6 |
+| Weighted quests are found more often | 4 of 6 |
 
 **Is it the year or the amount of history?** Hiding later years also gives the
 model more years of history to learn from. Rerunning each year with only 4 years of
@@ -369,15 +390,16 @@ history (as much as 2021 had) separates the two:
     more informative, and does not push lists toward birds.
 * **The edge over species commonness needs history.** The learned model beats
   commonness in 3 of 6 years (2024–2026). With only 4 years of history it never
-  does, in any year. With 7 or more years it does in every year tested. A new
-  region with little history should not expect it at first.
-* **"Weighted quests are found more often" is not a general result.** It held in 3
-  of 6 years; the 2026 result alone overstated it.
+  does, in any year. With 7 or more years it does in every year tested. In
+  Massachusetts it wins even with 4 years in most years, so this is about New
+  Jersey's data, not a rule (see the second region below).
+* **"Weighted quests are found more often" is not a general result in New
+  Jersey.** It held in 4 of 6 years; the 2026 result alone overstated it.
 * **Per person, VOI with per-species detectability and VOI with the fixed 0.5 are
   even** (each wins 3 of 6 years), though per-species wins every year per visited
   quest.
 * **Calibration helps in 5 of 6 years.** In 2024 the raw model was already well
-  calibrated (ECE 0.0041) and the map made it slightly worse (0.0076).
+  calibrated (ECE 0.0041) and the map made it slightly worse (0.0074).
 
 **The backtest changed the promotion gate.** The gate first required the learned
 model to beat species commonness *and* the gap model. In 2021–2023 that would have
@@ -385,6 +407,72 @@ failed and sent the app back to the gap score, a model the learned one beats by
 0.08 to 0.12 AUC. The gate now requires beating the gap model, which is what the
 app falls back to. Species commonness is still reported with every run, as a
 reference ([`promotion.py`](../jobs/src/gapquest_jobs/promotion.py)).
+
+## Second region: Massachusetts (2021–2026)
+
+Every result above comes from New Jersey. To check that the methods carry over,
+the same code ran unchanged on Massachusetts (`us-ma`): a state of similar size
+with a similar number of GBIF records (about 10,000 a year from 2017 to 2026).
+Run it with `uv run gapquest-jobs backtest --region us-ma`. Full reports:
+[backtest](results/backtest-us-ma-2021-2026.json),
+[hold-out](results/gap-holdout-us-ma-2026.json),
+[calibration](results/calibration-us-ma-2026.json),
+[detectability](results/detectability-us-ma-2026.json),
+[ranker comparison](results/ranker-comparison-us-ma-2026.json).
+
+| Hidden year | AUC learned | AUC commonness | AUC gap model | Lift over commonness (95% low) | ECE raw → calibrated | Detectability AUC within class | Bits per person: weighted / VOI 0.5 / VOI per species | Bits per visited quest: VOI 0.5 / per species |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2021 | 0.763 | 0.724 | 0.600 | +0.039 (+0.028) | 0.0061 → 0.0065 | 0.69 | 0.49 / 0.96 / 0.94 | 0.31 / **0.35** |
+| 2022 | 0.767 | 0.736 | 0.589 | +0.031 (+0.016) | 0.0082 → 0.0051 | 0.69 | 0.35 / 1.09 / 1.21 | 0.37 / **0.43** |
+| 2023 | 0.766 | 0.720 | 0.613 | +0.046 (+0.032) | 0.0046 → 0.0025 | 0.72 | 0.43 / 1.05 / 1.06 | 0.30 / **0.37** |
+| 2024 | 0.748 | 0.714 | 0.604 | +0.034 (+0.019) | 0.0059 → 0.0035 | 0.72 | 0.22 / 0.59 / 0.66 | 0.29 / **0.40** |
+| 2025 | 0.788 | 0.756 | 0.634 | +0.032 (+0.015) | 0.0054 → 0.0052 | 0.73 | 0.16 / 0.47 / 0.54 | 0.31 / **0.40** |
+| 2026 | 0.771 | 0.729 | 0.598 | +0.043 (+0.027) | 0.0069 → 0.0060 | 0.72 | 0.33 / 0.58 / 0.40 | 0.32 / **0.34** |
+
+**Each claim, in both regions** (years held out of 6):
+
+| Claim | New Jersey | Massachusetts |
+| --- | --- | --- |
+| Learned model beats species commonness (95% interval above zero) | 3 | **6** |
+| Learned model beats the hand-built gap model (95% interval above zero) | 6 | 6 |
+| Promotion gate passes (must beat the gap model, the fallback) | 6 | 6 |
+| Served calibration map (centred isotonic) lowers calibration error (ECE) | 5 | 5 |
+| Calibration costs at most 0.005 AUC | 6 | 6 |
+| Served map keeps the top 1,000 predictions apart | 6 | 6 |
+| Plain isotonic ties the top 1,000 predictions | 6 | 6 |
+| Per-species detectability predicts re-finds better than a fixed 0.5 (Brier) | 6 | 6 |
+| Per-species detectability predicts re-finds better than one rate per class (Brier) | 6 | 6 |
+| VOI lists teach more per person than weighted lists | 6 | 6 |
+| Per-species detectability sorts easy from hard species within a group (AUC >= 0.6) | 6 | 6 |
+| VOI with per-species detectability teaches more than VOI with a fixed 0.5 | 3 | 4 |
+| VOI with per-species detectability teaches more per visited quest than fixed 0.5 | 6 | 6 |
+| Per-species detectability does not shift lists toward birds (at most +5 points) | 6 | 6 |
+| VOI lists hold more different species | 6 | 6 |
+| Weighted quests are found more often | 4 | 6 |
+
+**What it shows**
+
+* **The core results carry over.** Everything that held in every New Jersey year
+  also holds in every Massachusetts year: the learned model beats the gap model
+  (by 0.14 to 0.18 AUC), VOI lists teach more per person than weighted lists
+  (1.2 to 3.4 times as much), and per-species detectability predicts better, sorts species
+  within a class (AUC 0.69–0.73) and makes each visited quest more informative.
+* **The learned model beats commonness in every Massachusetts year**, and with
+  only 4 years of history in 4 of 5 years. The New Jersey finding that this
+  "needs about 7 years of history" was about New Jersey's data, not a rule.
+* **The two VOI versions are still about even per person** (4 of 6 years here,
+  3 of 6 in New Jersey); per visited quest, per-species detectability wins every
+  year in both.
+* **Weighted quests are found more often in every Massachusetts year.** VOI trades
+  find rate for information, by design; the field test will show which matters
+  more to users.
+* **The quests follow the region's records.** Birds are 43% of Massachusetts
+  records (31% in New Jersey), and 60% of its published quests (23% in New
+  Jersey). Per-species detectability does not add to that: VOI with it holds no
+  more birds than VOI with the fixed 0.5 in any year.
+* **It found a bug that New Jersey hid.** With the plain isotonic map every
+  Massachusetts quest had the same `p_find`; that is why the centred map is now
+  served (see the calibration section).
 
 ## Further evaluation
 

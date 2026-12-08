@@ -101,6 +101,12 @@ def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
+@app.get("/v1/regions")
+def list_regions(store: Store) -> list[dict]:
+    """Regions with quests: slug, name and bounding box."""
+    return store.regions()
+
+
 @app.get("/v1/quests", response_model=QuestList)
 def list_quests(
     store: Store,
@@ -118,12 +124,13 @@ def list_quests(
         ),
     ] = "voi",
 ) -> QuestList:
-    meta = store.meta()
+    region = store.pick(lat, lon)  # the region containing the person, or the nearest
+    meta = region.meta()
     done = reports.by_quest()
     # A species found on site fills the gap: drop the quest. Misses lower P(present).
     quests = [
         {**q, "misses": done.get(q["id"], {}).get("not_found", 0)}
-        for q in store.all()
+        for q in region.all()
         if not done.get(q["id"], {}).get("found")
     ]
     if ranker == "voi" and not all(q.get("p_find") is not None for q in quests):

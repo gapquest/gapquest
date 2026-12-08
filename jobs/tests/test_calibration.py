@@ -21,7 +21,7 @@ def _overconfident(n=4000, seed=1):
     return np.minimum(2 * truth, 0.99), y
 
 
-@pytest.mark.parametrize("method", ["isotonic", "platt"])
+@pytest.mark.parametrize("method", ["isotonic", "centred", "platt"])
 def test_calibrator_fixes_overconfidence(method):
     s, y = _overconfident()
     cal = fit_calibrator(s, y, method)
@@ -50,5 +50,19 @@ def test_calibration_report_runs():
     report = calibration_report(_records(), LAT0, 2022, min_label_effort=1)
     arms = {r["arm"] for r in report["arms"]}
     assert {"current", "isotonic", "platt", "current_isotonic", "current_platt"} <= arms
+    assert {"centred", "current_centred"} <= arms
     for r in report["arms"]:
         assert 0 <= r["brier"] <= 1 and 0 <= r["ece"] <= 1
+
+
+def test_centred_isotonic_breaks_ties_but_keeps_the_level():
+    rng = np.random.default_rng(0)
+    s = rng.uniform(0, 1, 4000)
+    y = (rng.uniform(0, 1, 4000) < s * 0.3).astype(int)
+    iso = fit_calibrator(s, y, "isotonic")
+    cen = fit_calibrator(s, y, "centred")
+    grid = np.linspace(0.05, 0.95, 200)
+    assert len(np.unique(iso.apply(grid))) < 60  # steps tie neighbours
+    assert np.all(np.diff(cen.apply(grid)) >= 0)  # still increasing
+    assert len(np.unique(cen.apply(grid))) > 150  # but tells them apart
+    assert abs(cen.apply(grid).mean() - iso.apply(grid).mean()) < 0.01

@@ -166,3 +166,38 @@ def test_report_validation_and_duplicates(tmp_path):
     assert _report(c, "us-nj:1:2:2", "found", client_id="bad id!").status_code == 422
     assert _report(c, "us-nj:1:2:2", "not_found").status_code == 201
     assert _report(c, "us-nj:1:2:2", "not_found").status_code == 409
+
+
+def test_two_regions_each_served_where_the_person_is(tmp_path):
+    from gapquest_api.store import load_store
+
+    nj = json.loads(json.dumps(QUESTS))
+    ma = json.loads(json.dumps(QUESTS))
+    ma["region"] = {
+        "slug": "us-ma",
+        "name": "Massachusetts, USA",
+        "bbox": [-73.51, 41.18, -69.86, 42.89],
+    }
+    for q in ma["quests"]:
+        q["id"] = q["id"].replace("us-nj", "us-ma")
+        q["region"] = "us-ma"
+        q["lat"] += 2.3  # Boston area
+        q["lon"] += 3.4
+    for slug, payload in (("us-nj", nj), ("us-ma", ma)):
+        (tmp_path / slug).mkdir()
+        (tmp_path / slug / "quests.json").write_text(json.dumps(payload))
+    store = load_store(tmp_path)
+    app.dependency_overrides[get_store] = lambda: store
+    c = TestClient(app)
+
+    assert {r["slug"] for r in c.get("/v1/regions").json()} == {"us-nj", "us-ma"}
+    boston = c.get("/v1/quests", params={"lat": 42.33, "lon": -71.1}).json()
+    assert boston["region"]["slug"] == "us-ma" and boston["count"] > 0
+    assert all(q["region"] == "us-ma" for q in boston["quests"])
+    trenton = c.get("/v1/quests", params={"lat": 40.2, "lon": -74.5}).json()
+    assert trenton["region"]["slug"] == "us-nj"
+    # Outside both: the nearest region answers (here New Jersey for Philadelphia).
+    assert (
+        c.get("/v1/quests", params={"lat": 39.95, "lon": -75.9}).json()["region"]["slug"] == "us-nj"
+    )
+    assert c.get("/v1/quests/us-ma:1:2:2").json()["region"] == "us-ma"

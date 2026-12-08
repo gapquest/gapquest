@@ -8,8 +8,8 @@ on:
   workflow_dispatch:
     inputs:
       region:
-        description: Region slug
-        default: us-nj
+        description: Region slug (empty = all regions)
+        default: ""
       per_year_cap:
         description: Max records per year
         default: "10000"
@@ -25,6 +25,10 @@ jobs:
   refresh:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        region: ${{ fromJSON(inputs.region && format('["{0}"]', inputs.region) || '["us-nj", "us-ma"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
@@ -34,13 +38,13 @@ jobs:
       - name: Refresh quests
         run: >
           uv run gapquest-jobs refresh
-          --region "${{ inputs.region || 'us-nj' }}"
+          --region "${{ matrix.region }}"
           --per-year-cap "${{ inputs.per_year_cap || '10000' }}"
           --out data/processed
       - uses: actions/upload-artifact@v4
         with:
-          name: quests-${{ inputs.region || 'us-nj' }}
+          name: quests-${{ matrix.region }}
           path: |
-            data/processed/*/quests.json
-            data/processed/*/cells.parquet
+            data/processed/${{ matrix.region }}/quests.json
+            data/processed/${{ matrix.region }}/cells.parquet
           retention-days: 30

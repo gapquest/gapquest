@@ -47,13 +47,23 @@ CLAIMS: list[tuple[str, str, Callable[[dict], bool]]] = [
     ),
     (
         "calibration_helps",
-        "Isotonic map lowers calibration error (ECE)",
-        lambda r: r["ece_isotonic"] < r["ece_raw"],
+        "Served calibration map (centred isotonic) lowers calibration error (ECE)",
+        lambda r: r["ece_centred"] < r["ece_raw"],
     ),
     (
         "calibration_keeps_auc",
         "Calibration costs at most 0.005 AUC",
-        lambda r: r["auc_isotonic"] >= r["auc_gbm"] - 0.005,
+        lambda r: r["auc_centred"] >= r["auc_gbm"] - 0.005,
+    ),
+    (
+        "calibration_keeps_top_apart",
+        "Served map keeps the top 1,000 predictions apart (at least 80% as many values as raw)",
+        lambda r: r["top_distinct_centred"] >= 0.8 * r["top_distinct_raw"],
+    ),
+    (
+        "isotonic_ties_top",
+        "Plain isotonic ties the top 1,000 predictions (fewer than 50 different values)",
+        lambda r: r["top_distinct_isotonic"] < 50,
     ),
     (
         "detect_beats_fixed",
@@ -114,7 +124,7 @@ def one_year(records: pl.DataFrame, region: Region, year: int) -> dict:
     gate = promotion_gate(ev)
 
     cal = {a["arm"]: a for a in calibration_report(upto, lat0, year)["arms"]}
-    raw, iso = cal["current"], cal["current_isotonic"]
+    raw, iso, cen = cal["current"], cal["current_isotonic"], cal["current_centred"]
 
     rk = compare_rankers(upto, region, CompareConfig(test_year=year))["rankers"]
     w, vf, v = rk["weighted"], rk["voi_fixed"], rk["voi"]
@@ -140,6 +150,12 @@ def one_year(records: pl.DataFrame, region: Region, year: int) -> dict:
         "ece_raw": raw["ece"],
         "ece_isotonic": iso["ece"],
         "auc_isotonic": iso["auc"],
+        "ece_centred": cen["ece"],
+        "auc_centred": cen["auc"],
+        "top_distinct_raw": raw["top_distinct"],
+        "top_distinct_isotonic": iso["top_distinct"],
+        "top_distinct_centred": cen["top_distinct"],
+        "top_predicted_centred": cen["top"]["predicted"],
         "top_predicted_raw": raw["top"]["predicted"],
         "top_predicted_isotonic": iso["top"]["predicted"],
         "top_found": raw["top"]["observed"],
@@ -227,7 +243,7 @@ def format_backtest(report: dict) -> str:
         f"Backtest, {report['region']}, test years {report['years'][0]}-{report['years'][-1]}",
         "",
         f"{'year':<6}{'GBM':>6}{'common':>8}{'gap':>6}{'lift (95% low)':>17}{'gate':>6}"
-        f"{'ECE raw':>9}{'ECE iso':>9}{'det Brier':>10}{'bits W':>8}{'bits VF':>8}{'bits V':>8}"
+        f"{'ECE raw':>9}{'ECE cal':>9}{'det Brier':>10}{'bits W':>8}{'bits VF':>8}{'bits V':>8}"
         f"{'hit W':>7}{'hit V':>7}",
     ]
     for r in report["rows"]:
@@ -235,7 +251,7 @@ def format_backtest(report: dict) -> str:
             f"{r['year']:<6}{r['auc_gbm']:>6.3f}{r['auc_common']:>8.3f}{r['auc_gap']:>6.3f}"
             f"{r['lift_vs_common']:>+9.3f} ({r['lift_vs_common_ci_low']:+.3f})"
             f"{'pass' if r['gate_passed'] else 'FAIL':>6}"
-            f"{r['ece_raw']:>9.4f}{r['ece_isotonic']:>9.4f}{r['detect_brier_species']:>10.4f}"
+            f"{r['ece_raw']:>9.4f}{r['ece_centred']:>9.4f}{r['detect_brier_species']:>10.4f}"
             f"{r['weighted_bits_per_user']:>8.3f}{r['voi_fixed_bits_per_user']:>8.3f}"
             f"{r['voi_bits_per_user']:>8.3f}"
             f"{r['weighted_hit_rate']:>7.3f}{r['voi_hit_rate']:>7.3f}"
