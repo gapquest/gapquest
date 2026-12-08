@@ -53,7 +53,7 @@ Solid lines exist in this first slice; dotted lines are the next milestones.
 | Path | What it does | Tech |
 |---|---|---|
 | `jobs/` | Pulls records, computes gap scores per species and cell, writes quests | Python, Polars, httpx |
-| `ml/` | Ranks quests for one person; later a learned ranker | Python (LightGBM + MLflow later) |
+| `ml/` | Ranks quests for one person: VOI formula, or the learned ranker when it has passed its gate | Python (the learned model runs without LightGBM) |
 | `services/api/` | Serves ranked quests near a location | FastAPI, Pydantic |
 | `apps/mobile/` | Map and list of quests for iOS, Android and web | Expo, React Native, TypeScript, MapLibre |
 | `supabase/` | Database schema (PostGIS, row-level security), local stack config | Supabase Postgres, Auth |
@@ -84,7 +84,9 @@ Solid lines exist in this first slice; dotted lines are the next milestones.
    queries; sign-in (Supabase Auth) and favourite taxa; event logging.
 2. Done: quest completion via iNaturalist upload (see [inaturalist.md](inaturalist.md)).
 3. Done: hold-out evaluation of the gap model (see [gap-scoring.md](gap-scoring.md)).
-4. LightGBM ranker trained on quest outcomes, tracked in MLflow.
+4. Done: LightGBM ranker with a promotion gate, tracked in MLflow. On past records
+   it does not beat the VOI formula, so VOI is served; next, train it on app events
+   (see [gap-scoring.md](gap-scoring.md#learned-ranker-vs-the-voi-formula-20212026)).
 5. AI features: image embeddings for "similar species", pgvector quest matching,
    and a small species-ID helper.
 6. More regions; eBird API for richer bird effort data.

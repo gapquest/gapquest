@@ -2,14 +2,22 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import re
 import uuid
+from collections.abc import Sequence
 from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
-from gapquest_ml import TYPICAL_DETECT, haversine_km, rank_quests, rank_quests_voi
+from gapquest_ml import (
+    TYPICAL_DETECT,
+    haversine_km,
+    rank_quests,
+    rank_quests_learned,
+    rank_quests_voi,
+)
 from gapquest_ml.voi import posterior_after_miss, presence_from_find
 from pydantic import BaseModel, Field
 
@@ -21,8 +29,9 @@ from .reports import (
     ReportStore,
     get_report_store,
 )
-from .store import QuestStore, get_store
+from .store import QuestStore, RegionQuests, get_store
 
+log = logging.getLogger(__name__)
 app = FastAPI(
     title="GapQuest API",
     version="0.1.0",
@@ -150,6 +159,34 @@ def list_regions(store: Store) -> list[dict]:
     return store.regions()
 
 
+def _rank(
+    region: RegionQuests,
+    ranker: str | None,
+    quests: list[dict],
+    lat: float,
+    lon: float,
+    radius_km: float,
+    groups: Sequence[str],
+    limit: int,
+) -> tuple[str, list[dict]]:
+    """Rank with the asked ranker, or the best available: learned -> voi -> weighted.
+    Returns the ranker actually used. Every ranker keeps each quest's `why`."""
+    has_p_find = all(q.get("p_find") is not None for q in quests)
+    if ranker in (None, "learned") and has_p_find:
+        model = region.ranker()
+        if model is not None:
+            try:
+                return "learned", rank_quests_learned(
+                    quests, lat, lon, model, radius_km, groups, limit=limit
+                )
+            except Exception:  # noqa: BLE001 - a bad model must not break the list
+                log.exception("learned ranker failed; serving voi")
+    if ranker != "weighted" and has_p_find:
+        return "voi", rank_quests_voi(quests, lat, lon, radius_km, groups, limit=limit)
+    # Snapshot built without the find model: only the weighted score is possible.
+    return "weighted", rank_quests(quests, lat, lon, radius_km, groups, limit=limit)
+
+
 @app.get("/v1/quests", response_model=QuestList)
 def list_quests(
     store: Store,
@@ -161,12 +198,15 @@ def list_quests(
     limit: Annotated[int, Query(gt=0, le=200)] = 50,
     groups: Annotated[list[str] | None, Query(description="favourite taxon groups")] = None,
     ranker: Annotated[
-        Literal["voi", "weighted"],
+        Literal["learned", "voi", "weighted"] | None,
         Query(
-            description="voi: expected information gain from the learned model (default); "
-            "weighted: the original transparent weighted score"
+            description="learned: the LightGBM ranker trained on outcomes, served only when "
+            "it beat voi offline; voi: expected information gain from the find model; "
+            "weighted: the original transparent weighted score. Default: the best one the "
+            "region has (learned, else voi, else weighted). A ranker the region cannot "
+            "serve falls back down that list; the response says which one was used."
         ),
-    ] = "voi",
+    ] = None,
     client_id: Annotated[
         str | None,
         Query(pattern=CLIENT_ID, description="random install id; logs the list as impressions"),
@@ -186,10 +226,7 @@ def list_quests(
         for q in nearby
         if not done.get(q["id"], {}).get("found")
     ]
-    if ranker == "voi" and not all(q.get("p_find") is not None for q in quests):
-        ranker = "weighted"  # snapshot built without the learned model
-    rank = rank_quests_voi if ranker == "voi" else rank_quests
-    ranked = rank(quests, lat, lon, radius_km, groups or (), limit=limit)
+    ranker, ranked = _rank(region, ranker, quests, lat, lon, radius_km, groups or (), limit)
     list_id = None
     if client_id and ranked:
         list_id = str(uuid.uuid4())

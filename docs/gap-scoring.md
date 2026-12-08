@@ -474,9 +474,83 @@ Run it with `uv run gapquest-jobs backtest --region us-ma`. Full reports:
   Massachusetts quest had the same `p_find`; that is why the centred map is now
   served (see the calibration section).
 
+## Learned ranker vs the VOI formula (2021–2026)
+
+Run it with `uv run gapquest-jobs ranker --region us-nj` (one year, about
+15 seconds) or `uv run gapquest-jobs backtest --region us-nj` (all years, about
+8 minutes). Full reports:
+[New Jersey](results/learned-ranker-backtest-us-nj-2021-2026.json),
+[Massachusetts](results/learned-ranker-backtest-us-ma-2021-2026.json); code:
+[`ranker.py`](../jobs/src/gapquest_jobs/ranker.py) (training and gate) and
+[`learned_ranking.py`](../ml/src/gapquest_ml/learned_ranking.py) (serving).
+
+**The question.** The VOI ranker is a formula: P(go) x expected information gain.
+Can a model trained on what past visits actually taught order the same quests
+better?
+
+**Set-up.** Nothing from the test year Y is used for training:
+
+1. **Training data, label year Y-1.** The same simulated people as the ranker
+   comparison (at cells revisited in Y-1). For each person, the formula's best 100
+   quests are the candidates. Only candidates in revisited cells have a known
+   outcome, so only they are training rows. Each row's relevance is what the visit
+   taught (realized bits, the comparison's own measure), cut into 5 grades at the
+   training year's quintiles.
+2. **Model.** LightGBM LambdaRank on 18 features: the formula's own inputs and
+   value (`p_find`, `p_detect`, `p_present`, information gain, P(go), VOI value),
+   distance, gap, effort, how common the species is, misses, favourite and taxon
+   group. Small and fixed in advance (15 leaves, 200 trees, learning rate 0.05);
+   nothing was tuned on the test years.
+3. **Test, year Y.** The model re-orders each person's best 100 VOI candidates, with
+   the same `why` labels and species-variety pass, and is scored like the other
+   rankers.
+4. **Gate.** The learned ranker replaces the formula only if it teaches more per
+   person, with the 95% interval (people resampled 1,000 times) above zero.
+
+**Results.** Bits per person, the formula against the learned ranker:
+
+| Hidden year | NJ: VOI / learned | NJ: difference (95% interval) | MA: VOI / learned | MA: difference (95% interval) |
+| --- | --- | --- | --- | --- |
+| 2021 | 1.39 / 0.88 | −0.50 (−0.65 to −0.36) | 0.94 / 0.95 | +0.01 (−0.07 to +0.09) |
+| 2022 | 0.95 / 0.58 | −0.36 (−0.48 to −0.24) | 1.21 / 1.05 | −0.16 (−0.27 to −0.06) |
+| 2023 | 0.67 / 0.45 | −0.22 (−0.31 to −0.15) | 1.06 / 0.96 | −0.10 (−0.21 to −0.00) |
+| 2024 | 0.56 / 0.23 | −0.33 (−0.41 to −0.26) | 0.67 / 0.85 | **+0.18 (+0.11 to +0.27)** |
+| 2025 | 0.88 / 0.95 | +0.07 (−0.04 to +0.19) | 0.54 / 0.57 | +0.03 (−0.05 to +0.12) |
+| 2026 | 0.73 / 0.51 | −0.22 (−0.30 to −0.12) | 0.40 / 0.12 | −0.28 (−0.33 to −0.23) |
+
+The learned ranker passes the gate in 1 of 12 region-years (Massachusetts 2024) and
+is ahead on the point estimate in 4. **The gate keeps the formula**: the nightly
+job writes no model, and the API serves VOI.
+
+**Why it loses.** Per visited quest the learned ranker teaches about as much as the
+formula (New Jersey 0.32–0.52 bits against 0.32–0.45). It loses on which quests
+get visited at all: its lists are 7.5–10 km away on average, against 3–5 km for the
+formula. The training rows are only quests in cells someone revisited, so the model
+never sees a quest nobody went to, and cannot learn that far quests are less often
+visited. The formula has that knowledge built in (P(go) falls with distance).
+
+Two things were tried along the way, and both are reported:
+
+* **A mismatch, fixed.** The first version trained on each person's best 100
+  candidates but scored every quest within 25 km when ranking. Scoring the same
+  100 brought the lists from 14–17 km to 7.5–10 km; it passed 3 of 12 years before
+  and 1 of 12 after. The fix is kept because training and serving must match.
+* **Unvisited quests as grade 0.** Keeping every candidate and giving those in cells
+  nobody revisited the lowest grade passed in all 12 years. It is not used: it wins
+  by learning a weakness of the simulation, which counts a quest as visited if
+  anyone recorded in its cell, however far it is from the simulated person. Its
+  lists were 10–15 km away and taught no more per visit.
+
+**What this means.** Past GBIF records say what a visit teaches, but not whether
+a person would make the visit. That needs data from the app: which quests people
+open, start, search and find (the quest events). The pipeline, gate and MLflow
+logging are in place, so retraining on those events is a change of training data,
+not a new system.
+
 ## Further evaluation
 
 1. **Field impact.** Count new species-by-cell records and their GBIF downloads and
    citations attributable to GapQuest users, compared with matched regions.
-2. **Learned ranking.** Replace the weighted ranker with LightGBM LambdaRank trained
-   on quest opens and completions, tracked in MLflow against the baseline above.
+2. **Learned ranking on app events.** The learned ranker above, trained on what
+   people did with their quests (opens, starts, finds, misses) instead of past
+   GBIF records, and passed through the same gate.

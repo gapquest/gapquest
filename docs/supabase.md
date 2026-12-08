@@ -14,7 +14,7 @@ Both modes give the same answers; the tests run the same API calls against both.
 | Table | What it holds | Written by | Who can read it |
 | --- | --- | --- | --- |
 | `regions` | Each region's name and bounding box, and the run being served | `gapquest-jobs load` | Anyone |
-| `runs` | One row per load: when the data was built, the source credit, record count, gap-model settings, the learned model and its promotion-gate result, and a SHA-256 of the snapshot | `gapquest-jobs load` | Anyone |
+| `runs` | One row per load: when the data was built, the source credit, record count, gap-model settings, the learned model and its promotion-gate result, the learned ranker when it passed its gate (`ranker`), and a SHA-256 of the snapshot | `gapquest-jobs load` | Anyone |
 | `quests` | The served quests, with a spatial index on their location | `gapquest-jobs load` | Anyone |
 | `cells` | The 1 km grid cells behind the quests | `gapquest-jobs load` | Anyone |
 | `search_reports` | "Found it" / "Searched, not found" reports, and the iNaturalist observation that completes a find, with its quality grade | The API; the grade by the nightly job | Only the server |
@@ -37,7 +37,7 @@ The data a learned ranker trains on, and the input to an interleaving test.
 
 | Event | Meaning | Logged by |
 | --- | --- | --- |
-| `impression` | The quest was in a list the API served, at rank `rank` (0 = top), by `ranker`, with its `score` | The API, when the app sends its `client_id` |
+| `impression` | The quest was in a list the API served, at rank `rank` (0 = top), by `ranker` (`learned`, `voi` or `weighted`), with its `score` | The API, when the app sends its `client_id` |
 | `open` | The person opened the quest card | The app |
 | `start` | They asked for directions | The app |
 | `found` / `not_found` | An on-site search report | The API, with the report |

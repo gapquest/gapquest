@@ -2,7 +2,8 @@
 
 One hidden year can be lucky. Here the hold-out test (`evaluate.py`), the
 calibration test (`calibration.py`) and the ranker comparison
-(`compare_rankers.py`) run once per test year Y, each seeing only records up to Y
+(`compare_rankers.py`, with the learned ranker from `ranker.py` trained on label
+year Y-1) run once per test year Y, each seeing only records up to Y
 (they hide Y themselves). The summary counts in how many years each claim held,
 so a single good year cannot carry the result.
 
@@ -20,10 +21,10 @@ from collections.abc import Callable
 import polars as pl
 
 from .calibration import calibration_report
-from .compare_rankers import CompareConfig, compare_rankers
 from .detectability import DetectParams, detectability_report
 from .evaluate import EvalConfig, evaluate
 from .promotion import promotion_gate
+from .ranker import ranker_test
 from .regions import Region
 
 log = logging.getLogger(__name__)
@@ -110,6 +111,21 @@ CLAIMS: list[tuple[str, str, Callable[[dict], bool]]] = [
         "Weighted quests are found more often",
         lambda r: r["weighted_hit_rate"] > r["voi_hit_rate"],
     ),
+    (
+        "learned_ranker_teaches_more",
+        "Learned ranker teaches more per person than VOI (95% interval above zero)",
+        lambda r: r["learned_minus_voi_ci_low"] > 0,
+    ),
+    (
+        "learned_ranker_ahead",
+        "Learned ranker teaches more per person than VOI (point estimate)",
+        lambda r: r["learned_minus_voi_bits"] > 0,
+    ),
+    (
+        "learned_ranker_found_more",
+        "Learned ranker's quests are found more often than VOI's",
+        lambda r: r["learned_hit_rate"] > r["voi_hit_rate"],
+    ),
 ]
 
 
@@ -126,8 +142,13 @@ def one_year(records: pl.DataFrame, region: Region, year: int) -> dict:
     cal = {a["arm"]: a for a in calibration_report(upto, lat0, year)["arms"]}
     raw, iso, cen = cal["current"], cal["current_isotonic"], cal["current_centred"]
 
-    rk = compare_rankers(upto, region, CompareConfig(test_year=year))["rankers"]
+    # The ranker comparison, with the learned ranker trained on label year Y-1.
+    lt = ranker_test(upto, region, year)
+    rk = lt.report["rankers"]
     w, vf, v = rk["weighted"], rk["voi_fixed"], rk["voi"]
+    nan = float("nan")
+    lr = rk.get("learned", {})
+    lv = lt.report.get("learned_vs_voi", {})
 
     det = {a["arm"]: a for a in detectability_report(upto, lat0, year)["arms"]}
     species_arm = f"species_m{DetectParams().prior_strength:g}"
@@ -179,6 +200,16 @@ def one_year(records: pl.DataFrame, region: Region, year: int) -> dict:
         "voi_species": v["unique_species"],
         "weighted_km": w["mean_distance_km"],
         "voi_km": v["mean_distance_km"],
+        "learned_bits_per_user": lr.get("realized_bits_per_user", nan),
+        "learned_bits_per_visit": lr.get("realized_bits", nan),
+        "learned_hit_rate": lr.get("hit_rate", nan),
+        "learned_species": lr.get("unique_species", nan),
+        "learned_km": lr.get("mean_distance_km", nan),
+        "learned_minus_voi_bits": lv.get("bits_per_user_difference", nan),
+        "learned_minus_voi_ci_low": lv.get("ci95", [nan, nan])[0],
+        "learned_minus_voi_ci_high": lv.get("ci95", [nan, nan])[1],
+        "learned_train_queries": lt.train.get("queries", 0),
+        "learned_gate_passed": lt.gate.passed,
     }
 
 
@@ -244,7 +275,7 @@ def format_backtest(report: dict) -> str:
         "",
         f"{'year':<6}{'GBM':>6}{'common':>8}{'gap':>6}{'lift (95% low)':>17}{'gate':>6}"
         f"{'ECE raw':>9}{'ECE cal':>9}{'det Brier':>10}{'bits W':>8}{'bits VF':>8}{'bits V':>8}"
-        f"{'hit W':>7}{'hit V':>7}",
+        f"{'hit W':>7}{'hit V':>7}{'bits L':>8}{'L-V (95% low)':>16}{'hit L':>7}",
     ]
     for r in report["rows"]:
         lines.append(
@@ -255,6 +286,9 @@ def format_backtest(report: dict) -> str:
             f"{r['weighted_bits_per_user']:>8.3f}{r['voi_fixed_bits_per_user']:>8.3f}"
             f"{r['voi_bits_per_user']:>8.3f}"
             f"{r['weighted_hit_rate']:>7.3f}{r['voi_hit_rate']:>7.3f}"
+            f"{r['learned_bits_per_user']:>8.3f}"
+            f"{r['learned_minus_voi_bits']:>+8.3f} ({r['learned_minus_voi_ci_low']:+.3f})"
+            f"{r['learned_hit_rate']:>7.3f}"
         )
     if report.get("history_check"):
         lines += ["", "Same years with short history (as much as the first test year had):"]

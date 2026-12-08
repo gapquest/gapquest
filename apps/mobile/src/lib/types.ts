@@ -35,8 +35,9 @@ export interface QuestList {
   generated_at: string;
   source: string;
   count: number;
-  /** "voi" (information gain, learned model) or "weighted" (original score). */
-  ranker?: "voi" | "weighted";
+  /** Ranker used: "learned" (trained on outcomes), "voi" (information gain)
+   *  or "weighted" (original score). */
+  ranker?: "learned" | "voi" | "weighted";
   /** Id of this served list, when the request carried a client id (for events). */
   list_id?: string | null;
   quests: Quest[];

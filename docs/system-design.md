@@ -59,7 +59,7 @@ which closes the loop.
 | ML 1 | **Gap model** | Is species *s* probably in cell *c* but unrecorded? | Bayesian occupancy-style model over neighbouring cells and survey effort ([gap-scoring.md](gap-scoring.md)); later adds habitat covariates (land cover, elevation, season) with a spatial gradient-boosted model | Built ✅, covariates in month 4 |
 | ML 2 | **Detectability model** | If the species is there, would *this person* find and photograph it? | Logistic / LightGBM model on person × taxon group × season × past success | Month 4 |
 | ML 3 | **Completion model** | Will this person actually go and do this quest? | LightGBM classifier on distance, time of day, weather, past behaviour, taste | Month 4 |
-| ML 4 | **Ranker** | In what order should quests be shown? | Value-of-information score (section 4), then LightGBM LambdaRank tuned on it | Baseline built ✅, learned in month 5 |
+| ML 4 | **Ranker** | In what order should quests be shown? | Value-of-information score (section 4), then LightGBM LambdaRank tuned on it | Baseline built ✅; learned ranker built with a gate ✅, not promoted: on past records it does not beat the baseline ([results](gap-scoring.md#learned-ranker-vs-the-voi-formula-20212026)); retrain on app events |
 | ML 5 | **Exploration** | What does a new person like? | Thompson sampling bandit over taxon groups and distances | Month 5 |
 | ML 6 | **Species ID check** | Does the photo show the quest's species? | BioCLIP zero-shot on the server, then iNaturalist's own suggestions after upload | Month 3 |
 | ML 7 | **Taste embeddings** | Which other species would this person enjoy? | Person and species vectors learned from completions, stored in pgvector | Month 5 |
@@ -293,7 +293,7 @@ citing papers) is the measurable proof that the project is used by science.
 
 | When | Product | ML / AI | MLOps |
 |---|---|---|---|
-| Done | Map + list app, quests API, second region (Massachusetts), "searched, not found" reports | Gap model, learned and calibrated `p_find` model, per-species detectability (relative to class), information-gain ranking (default) with weighted fallback | CI, daily data refresh, hold-out, calibration and ranker comparison reports, MLflow tracking + registry, promotion gate |
+| Done | Map + list app, quests API, second region (Massachusetts), "searched, not found" reports | Gap model, learned and calibrated `p_find` model, per-species detectability (relative to class), information-gain ranking (default) with weighted fallback, learned LambdaRank ranker (built, gated, not promoted) | CI, daily data refresh, hold-out, calibration and ranker comparison reports, MLflow tracking + registry, promotion gates for the `p_find` model and the ranker |
 | Month 2 (done) | Supabase storage, sign-in, favourite taxa | — | Pandera checks, versioned loads, events table |
 | Month 3 | Camera, iNaturalist upload (built: [inaturalist.md](inaturalist.md)), "searched, not found" button (built: [search-reports.md](search-reports.md)) | BioCLIP species check | MLflow server, gap-model hold-out evaluation, nightly iNaturalist quality-grade check (built) |
 | Month 4 | Impact profile, citation tracker | Habitat covariates, detectability + completion models | Weekly training, promotion gate |

@@ -1,12 +1,14 @@
 """Load a region's snapshot into Supabase Postgres + PostGIS.
 
 `gapquest-jobs load --region us-nj` reads the nightly job's output
-(`<snapshot>/quests.json` and `cells.parquet`) and, in one transaction:
+(`<snapshot>/quests.json`, `cells.parquet` and, when the learned ranker passed its
+gate, `ranker.json`) and, in one transaction:
 
 1. upserts the region (name and bounding box);
 2. adds a row to `runs` with the snapshot's metadata: when it was built, the data
    source credit, the record count, the gap-model settings, the learned model and
-   its promotion-gate result, and a SHA-256 of the quests file;
+   its promotion-gate result, the learned ranker (if any), and a SHA-256 of the
+   quests file;
 3. replaces the region's quests and cells (bulk COPY), tagged with that run;
 4. points the region at the new run.
 
@@ -132,6 +134,8 @@ def load_snapshot(snapshot_dir: Path, url: str | None = None) -> LoadResult:
     quests = payload["quests"]
     if any(q["region"] != slug for q in quests):
         raise ValueError(f"{snapshot_dir}: quests from another region than {slug}")
+    ranker_path = Path(snapshot_dir) / "ranker.json"
+    ranker = json.loads(ranker_path.read_text()) if ranker_path.exists() else None
     sha = hashlib.sha256(raw).hexdigest()
     west, south, east, north = region["bbox"]
 
@@ -148,8 +152,8 @@ def load_snapshot(snapshot_dir: Path, url: str | None = None) -> LoadResult:
         run_id = db.execute(
             """
             insert into public.runs (region, generated_at, source, records_used, quests,
-                                     cells, params, model, snapshot_sha256)
-            values (%s, %s::timestamptz, %s, %s, %s, %s, %s, %s, %s) returning id
+                                     cells, params, model, ranker, snapshot_sha256)
+            values (%s, %s::timestamptz, %s, %s, %s, %s, %s, %s, %s, %s) returning id
             """,
             (
                 slug,
@@ -160,6 +164,7 @@ def load_snapshot(snapshot_dir: Path, url: str | None = None) -> LoadResult:
                 cells.height,
                 Jsonb(payload.get("params") or {}),
                 Jsonb(payload.get("model")),
+                Jsonb(ranker) if ranker is not None else None,
                 sha,
             ),
         ).fetchone()[0]

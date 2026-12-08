@@ -284,3 +284,42 @@ def test_find_completed_with_inaturalist_on_postgres(client, pool):
     update_grades(URL, fetch=lambda ids: {987654321: "research"} if 987654321 in ids else {})
     mine = load_reports(URL).filter(id=found["id"]).row(0, named=True)
     assert mine["inat_quality_grade"] == "research"
+
+
+def test_learned_ranker_loaded_with_the_run_is_served(tmp_path, pool, client):
+    """ranker.json in the snapshot goes into runs.ranker; the API serves it as `learned`
+    and logs impressions under that name. Runs without one keep serving voi."""
+    from gapquest_jobs.load import load_snapshot
+    from test_api import ranker_model
+
+    folder = _snapshot(tmp_path, "2026-12-09T00:00:00+00:00")
+    (folder / "ranker.json").write_text(json.dumps(ranker_model()))
+    result = load_snapshot(folder, URL)
+    with pool.connection() as db:
+        stored = db.execute(
+            "select ranker from public.runs where id = %s", (result.run_id,)
+        ).fetchone()["ranker"]
+    assert stored["format"] == "gapquest-ranker/1" and stored["gate"]["passed"]
+
+    listed = client.get(
+        "/v1/quests", params={"lat": 10.2, "lon": 10.2, "client_id": "qa-install-6"}
+    ).json()
+    assert listed["ranker"] == "learned" and listed["count"] == 6
+    # The model scores low p_find first (p_find rises with i). Quests with the same
+    # model score keep the VOI formula's order among themselves.
+    keys = [q["species_key"] for q in listed["quests"]]
+    assert keys[0] == 100 and set(keys[1:3]) == {101, 102} and set(keys[3:]) == {103, 104, 105}
+    assert all(q["why"] for q in listed["quests"])
+    voi = client.get("/v1/quests", params={"lat": 10.2, "lon": 10.2, "ranker": "voi"}).json()
+    assert voi["ranker"] == "voi"
+    with pool.connection() as db:
+        rankers = db.execute(
+            "select distinct ranker from public.quest_events "
+            "where region = %s and event = 'impression'",
+            (SLUG,),
+        ).fetchall()
+    assert [r["ranker"] for r in rankers] == ["learned"]
+
+    # A later run without a model: back to the formula.
+    load_snapshot(_snapshot(tmp_path, "2026-12-10T00:00:00+00:00"), URL)
+    assert client.get("/v1/quests", params={"lat": 10.2, "lon": 10.2}).json()["ranker"] == "voi"
