@@ -17,7 +17,7 @@ Both modes give the same answers; the tests run the same API calls against both.
 | `runs` | One row per load: when the data was built, the source credit, record count, gap-model settings, the learned model and its promotion-gate result, and a SHA-256 of the snapshot | `gapquest-jobs load` | Anyone |
 | `quests` | The served quests, with a spatial index on their location | `gapquest-jobs load` | Anyone |
 | `cells` | The 1 km grid cells behind the quests | `gapquest-jobs load` | Anyone |
-| `search_reports` | "Found it" / "Searched, not found" reports | The API | Only the server |
+| `search_reports` | "Found it" / "Searched, not found" reports, and the iNaturalist observation that completes a find, with its quality grade | The API; the grade by the nightly job | Only the server |
 | `quest_events` | What the app showed and what people did (below) | The API | Only the server |
 | `user_preferences` | A signed-in person's favourite species groups | The app, as that person | Only that person |
 
@@ -41,6 +41,7 @@ The data a learned ranker trains on, and the input to an interleaving test.
 | `open` | The person opened the quest card | The app |
 | `start` | They asked for directions | The app |
 | `found` / `not_found` | An on-site search report | The API, with the report |
+| `uploaded` | The find was added to iNaturalist ([inaturalist.md](inaturalist.md)) | The API, when the app links the observation |
 | `skip` | They dismissed the quest (reserved; not in the app yet) | The app |
 
 Impressions are logged by the API, not the app, so the record is exactly what was
@@ -118,7 +119,8 @@ and runs these tests on every pull request.
    session pooler) in the git-ignored `.env` and run `gapquest-jobs load` for each
    region. Commands read it with `uv run --env-file .env ...`.
 5. Add `DATABASE_URL` as a GitHub Actions repository secret. The nightly data
-   refresh then reads search reports from Supabase and loads each night's quests.
+   refresh then reads search reports from Supabase, loads each night's quests and
+   updates the quality grade of finds added to iNaturalist.
 6. Put the project URL and publishable key in `apps/mobile/.env`. The publishable
    key is meant to be public; row-level security protects the data. Never put
    `DATABASE_URL` or the secret (service-role) key in the app.

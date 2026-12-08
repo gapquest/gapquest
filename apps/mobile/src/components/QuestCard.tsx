@@ -50,7 +50,7 @@ export function QuestCard({ quest, selected, onPress, onReported, onDirections }
       {searched ? <Text style={styles.searched}>{searched}</Text> : null}
       {selected ? (
         <>
-          <ReportPanel questId={quest.id} onCounted={() => onReported?.()} />
+          <ReportPanel quest={quest} onCounted={() => onReported?.()} />
           <Text
             style={styles.link}
             accessibilityRole="link"

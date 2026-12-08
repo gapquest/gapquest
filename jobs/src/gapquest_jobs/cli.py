@@ -24,6 +24,7 @@ from .detectability import (
 from .evaluate import EvalConfig, add_features, evaluate, format_report
 from .gaps import GapParams, cell_summary, score_gaps
 from .gbif import fetch_region, fetch_vernacular_names
+from .inaturalist import update_grades
 from .predict import TRUSTED_TYPES, predict_p_find, train_p_find
 from .promotion import GateResult, promotion_gate
 from .quests import build_quests, write_outputs
@@ -307,6 +308,14 @@ def run_export_reports(args: argparse.Namespace) -> None:
     print(f"wrote {rows.height} on-site reports ({absent} absences) to {out}")
 
 
+def run_inat_status(args: argparse.Namespace) -> None:
+    out = update_grades(_reports_source(args))
+    print(
+        f"checked {out['checked']} iNaturalist observations: "
+        f"{out['found']} found, {out['research']} research grade"
+    )
+
+
 def run_detectability(args: argparse.Namespace) -> None:
     region = get_region(args.region)
     records, path = _records(args, region)
@@ -436,6 +445,13 @@ def main(argv: list[str] | None = None) -> None:
     )
     x.add_argument("--out", help="default: data/processed/<region>/search-reports-dwc.csv")
     x.set_defaults(func=run_export_reports)
+    n = sub.add_parser(
+        "inat-status",
+        parents=[common],
+        help="look up the quality grade of finds added to iNaturalist",
+    )
+    n.add_argument("--reports", help="default: Supabase if DATABASE_URL is set, else SQLite")
+    n.set_defaults(func=run_inat_status)
     d = sub.add_parser(
         "detectability", parents=[common], help="test per-species detectability on a past year"
     )

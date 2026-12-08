@@ -269,3 +269,58 @@ def test_on_site_report_is_logged_as_an_event(client, event_store):
     other = QUESTS["quests"][1]
     _report(client, other["id"], "not_found", lat=10.0, lon=10.0, client_id="install-0002")
     assert len(event_store.all()) == 1
+
+
+def _link(c, report_id, obs, client_id="install-0001"):
+    body = {"client_id": client_id, "inat_observation_id": obs}
+    return c.post(f"/v1/reports/{report_id}/observation", json=body)
+
+
+def test_find_is_completed_with_its_inaturalist_observation(client, report_store, event_store):
+    quest = client.get("/v1/quests", params={"lat": 40.0, "lon": -74.5}).json()["quests"][0]
+    found = _report(client, quest["id"], "found", lat=quest["lat"], lon=quest["lon"]).json()
+
+    r = _link(client, found["id"], 123456)
+    assert r.status_code == 200
+    assert r.json()["url"] == "https://www.inaturalist.org/observations/123456"
+    assert report_store.get(found["id"])["inat_observation_id"] == 123456
+    assert _link(client, found["id"], 123456).status_code == 200  # a retry is fine
+    uploaded = [e for e in event_store.all() if e["event"] == "uploaded"]
+    assert len(uploaded) == 1 and uploaded[0]["quest_id"] == quest["id"]
+
+    # Another observation for the same find, or someone else's report: refused.
+    assert _link(client, found["id"], 999).status_code == 409
+    assert _link(client, found["id"], 123456, client_id="install-0002").status_code == 404
+    assert _link(client, "no-such-report", 1).status_code == 404
+    assert _link(client, found["id"], 0).status_code == 422
+
+    # One observation completes one find only.
+    other = client.get("/v1/quests", params={"lat": 40.0, "lon": -74.5}).json()["quests"][1]
+    second = _report(client, other["id"], "found", client_id="install-0002").json()
+    assert _link(client, second["id"], 123456, client_id="install-0002").status_code == 409
+
+
+def test_only_a_find_can_be_completed(client):
+    quest = client.get("/v1/quests", params={"lat": 40.0, "lon": -74.5}).json()["quests"][0]
+    miss = _report(client, quest["id"], "not_found").json()
+    assert _link(client, miss["id"], 5).status_code == 409
+
+
+def test_old_reports_file_gains_the_inaturalist_columns(tmp_path):
+    import sqlite3
+
+    path = tmp_path / "old.sqlite"
+    with sqlite3.connect(path) as db:
+        db.execute(
+            "create table reports (id text primary key, created_at text, quest_id text,"
+            " region text, outcome text, minutes integer, on_site integer, distance_m integer,"
+            " client_id text)"
+        )
+        db.execute(
+            "insert into reports values ('r1', '2026-01-01', 'us-nj:1:2:2', 'us-nj',"
+            " 'found', 10, 1, 50, 'install-0001')"
+        )
+    store = SqliteReportStore(path)
+    assert store.get("r1")["inat_observation_id"] is None
+    store.link_observation("r1", 42)
+    assert store.get("r1")["inat_observation_id"] == 42

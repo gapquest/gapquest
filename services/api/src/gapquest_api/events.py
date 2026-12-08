@@ -9,6 +9,7 @@ interleaving test (see docs/system-design.md):
 * `open`, `start`, `skip`: the person opened the card, asked for directions, or
   dismissed the quest. Sent by the app (`POST /v1/events`).
 * `found`, `not_found`: an on-site search report. Written by the API with the report.
+* `uploaded`: the find was added to iNaturalist (the app sends the observation id).
 
 Every event carries the random per-install `client_id` and nothing else about the
 person. Stored in Supabase Postgres (`public.quest_events`) when `DATABASE_URL` is
@@ -28,7 +29,7 @@ from typing import Any, Protocol
 from .db import database_url, get_pool
 from .reports import DEFAULT_DB
 
-EVENT_TYPES = ("impression", "open", "start", "found", "not_found", "skip")
+EVENT_TYPES = ("impression", "open", "start", "found", "not_found", "skip", "uploaded")
 APP_EVENTS = ("open", "start", "skip")  # the ones the app may send
 COLUMNS = ("client_id", "list_id", "event", "quest_id", "region", "rank", "ranker", "score")
 

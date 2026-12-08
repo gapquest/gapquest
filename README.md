@@ -143,7 +143,7 @@ Interactive docs at `/docs` when the API is running.
 - [x] "Found it" / "Searched, not found" reports: quests update at once, absences export as Darwin Core ([how it works](docs/search-reports.md))
 - [x] Sign-in with an emailed code, favourite species groups saved to the account
 - [x] Event logging (impressions, opens, directions, search outcomes) for a learned ranker
-- [ ] Quest completion through iNaturalist
+- [x] Quest completion through iNaturalist: a find's photo goes to the person's own account, then is followed to research grade ([how it works](docs/inaturalist.md))
 - [x] Hold-out evaluation of the gap model ([results](docs/gap-scoring.md#hold-out-evaluation-new-jersey-2026))
 - [x] Learned gap model: gradient-boosted trees beat all hand-built scores on the 2026 hold-out (AUC 0.78)
 - [x] Value-of-information scoring module (`ml/src/gapquest_ml/voi.py`)
