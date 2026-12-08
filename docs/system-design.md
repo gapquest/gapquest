@@ -233,12 +233,20 @@ flowchart TB
   saved with skops and an explicit list of trusted types, not pickle.
 * Each `quests.json` names the model behind it: training year, pair counts,
   calibration, gate result, and the MLflow run and registry version when tracked.
+* Data checks (Pandera) on the downloaded records and the built quests stop the
+  nightly job before it publishes bad data
+  ([`validate.py`](../jobs/src/gapquest_jobs/validate.py)).
+* `gapquest-jobs load` puts a snapshot into Supabase Postgres + PostGIS in one
+  transaction and records it as a run; the API then serves quests with a spatial
+  index, and logs impressions and actions to `quest_events`
+  ([supabase.md](supabase.md)). CI tests the migrations, row-level security and the
+  whole API against a fresh local Supabase database.
 
 The table below is the full plan.
 
 | Data validation | Schema, coordinate ranges, record counts within ±50% of last run, no duplicate IDs | Pandera, in `jobs/` |
-| Data versioning | Each run writes a dated Parquet snapshot; every model logs which snapshot it used | Supabase Storage, MLflow tags |
-| Event logging | `impression`, `open`, `start`, `found`, `not_found`, `skip` with quest, person, time and rank position | Postgres `events` table |
+| Data versioning | Each load adds a `runs` row (time, source, model, gate result, SHA-256 of the snapshot) and every quest points to its run (built); every model logs which records it used (built) | Postgres `runs`, MLflow tags |
+| Event logging | `impression`, `open`, `start`, `found`, `not_found`, `skip` with quest, list, time and rank position, keyed by a random per-session id (built) | Postgres `quest_events` table |
 | Feature pipeline | Nightly SQL/Polars job builds person and quest features; same code for training and serving | `ml/features.py` (planned) |
 | Training | Weekly GitHub Actions job; fixed seeds | LightGBM |
 | Tracking | Every run: parameters, metrics, data version, git commit | MLflow server on Fly.io (Postgres backend, Storage artifacts) |
@@ -286,7 +294,7 @@ citing papers) is the measurable proof that the project is used by science.
 | When | Product | ML / AI | MLOps |
 |---|---|---|---|
 | Done | Map + list app, quests API, second region (Massachusetts), "searched, not found" reports | Gap model, learned and calibrated `p_find` model, per-species detectability (relative to class), information-gain ranking (default) with weighted fallback | CI, daily data refresh, hold-out, calibration and ranker comparison reports, MLflow tracking + registry, promotion gate |
-| Month 2 | Supabase storage, sign-in, favourite taxa | — | Pandera checks, dated snapshots, events table |
+| Month 2 (done) | Supabase storage, sign-in, favourite taxa | — | Pandera checks, versioned loads, events table |
 | Month 3 | Camera, iNaturalist upload, "searched, not found" button (built: [search-reports.md](search-reports.md)) | BioCLIP species check | MLflow server, gap-model hold-out evaluation |
 | Month 4 | Impact profile, citation tracker | Habitat covariates, detectability + completion models | Weekly training, promotion gate |
 | Month 5 | Store releases (EAS), pilot partner | Value-of-information ranking live, coordination, bandit, embeddings | Interleaving test, Evidently, Sentry, PostHog |

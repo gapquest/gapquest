@@ -2,7 +2,9 @@
 -- Not used by the first slice yet: the API reads quests.json. The next milestone
 -- loads job output into these tables and adds a PostgresQuestStore.
 
-create extension if not exists postgis;
+-- In the `extensions` schema, as Supabase recommends: keeps PostGIS's own functions
+-- out of `public` (and out of the public API and its linter).
+create extension if not exists postgis with schema extensions;
 
 create table public.regions (
   slug        text primary key,

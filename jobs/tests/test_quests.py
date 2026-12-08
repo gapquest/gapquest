@@ -33,7 +33,7 @@ def test_build_quests(make_records):
 def test_cli_with_local_records(tmp_path, make_records):
     rec_path = tmp_path / "records.parquet"
     make_records(ring_records(centre_effort=1)).write_parquet(rec_path)
-    main(["refresh", "--records", str(rec_path), "--out", str(tmp_path / "out")])
+    main(["refresh", "--skip-checks", "--records", str(rec_path), "--out", str(tmp_path / "out")])
     payload = json.loads((tmp_path / "out" / "us-nj" / "quests.json").read_text())
     assert payload["region"]["slug"] == "us-nj"
     assert payload["quests"]

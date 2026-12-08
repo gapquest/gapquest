@@ -5,15 +5,13 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-nati
 import { API_URL } from "../lib/api";
 import { getCurrentLatLon } from "../lib/location";
 import {
-  makeClientId,
   MINUTE_OPTIONS,
   type ReportOutcome,
   reportSummary,
   sendReport,
 } from "../lib/reports";
+import { CLIENT_ID } from "../lib/session";
 import { colors, radius } from "../theme";
-
-const CLIENT_ID = makeClientId();
 
 interface Props {
   questId: string;

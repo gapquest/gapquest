@@ -33,7 +33,17 @@ def test_tracked_refresh_gates_and_registers(tmp_path, monkeypatch):
     )
     path = tmp_path / "records.parquet"
     records.write_parquet(path)
-    main(["refresh", "--track", "--records", str(path), "--out", str(tmp_path / "out")])
+    main(
+        [
+            "refresh",
+            "--skip-checks",
+            "--track",
+            "--records",
+            str(path),
+            "--out",
+            str(tmp_path / "out"),
+        ]
+    )
 
     payload = json.loads((tmp_path / "out" / "us-nj" / "quests.json").read_text())
     model = payload["model"]
@@ -67,7 +77,17 @@ def test_passing_gate_registers_a_loadable_champion(tmp_path, monkeypatch):
     )
     path = tmp_path / "records.parquet"
     records.write_parquet(path)
-    main(["refresh", "--track", "--records", str(path), "--out", str(tmp_path / "out")])
+    main(
+        [
+            "refresh",
+            "--skip-checks",
+            "--track",
+            "--records",
+            str(path),
+            "--out",
+            str(tmp_path / "out"),
+        ]
+    )
 
     payload = json.loads((tmp_path / "out" / "us-nj" / "quests.json").read_text())
     assert payload["model"]["registry_version"] == "1"

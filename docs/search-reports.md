@@ -54,9 +54,10 @@ a quest is a targeted search, so its outcome is a clean presence or absence.
   one-hour rule stops double taps, not abuse; real use needs sign-in and rate limits.
 * A miss is only as good as the search. Minutes searched are recorded so that
   short searches can count for less later.
-* Reports are stored in a local SQLite file for now
-  (`GAPQUEST_REPORTS_DB`, default `data/reports/reports.sqlite`). The Supabase table
-  is in `supabase/migrations/20261208000000_search_reports.sql`.
+* Reports are stored in Supabase (`search_reports`) when `DATABASE_URL` is set, and
+  the nightly job reads them from there; otherwise in a local SQLite file
+  (`GAPQUEST_REPORTS_DB`, default `data/reports/reports.sqlite`). See
+  [supabase.md](supabase.md).
 
 ## Code
 

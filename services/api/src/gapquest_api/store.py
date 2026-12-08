@@ -1,13 +1,15 @@
 """Where quests come from.
 
-`JsonQuestStore` reads one region's `quests.json`, written by the nightly job.
-`MultiRegionStore` holds several regions and answers each request from the region
-that contains the person (or the nearest one). This keeps the first slice runnable
-with zero infrastructure. A `PostgresQuestStore` backed by Supabase/PostGIS (see
-supabase/migrations) will implement the same methods.
+Two backends with the same methods:
 
-`GAPQUEST_QUESTS_PATH` may name one `quests.json` file, or a folder holding one
-sub-folder per region (default: data/sample, i.e. data/sample/<region>/quests.json).
+* `PostgresQuestStore` (when `DATABASE_URL` is set): quests in Supabase Postgres +
+  PostGIS, loaded by `gapquest-jobs load`. Nearby quests come from a spatial index.
+* `JsonQuestStore` / `MultiRegionStore` (otherwise): the `quests.json` snapshots
+  written by the nightly job, so everything runs offline with no infrastructure.
+  `GAPQUEST_QUESTS_PATH` may name one `quests.json` file, or a folder holding one
+  sub-folder per region (default: data/sample, i.e. data/sample/<region>/quests.json).
+
+Each request is answered from the region that contains the person, or the nearest.
 """
 
 from __future__ import annotations
@@ -19,16 +21,30 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any, Protocol
 
+from .db import database_url, get_pool
+
 REPO_ROOT = Path(__file__).resolve().parents[4]
 DEFAULT_PATH = REPO_ROOT / "data" / "sample"
 
 
-class QuestStore(Protocol):
+class RegionQuests(Protocol):
+    """One region's served snapshot."""
+
     def meta(self) -> dict[str, Any]: ...
-    def all(self) -> list[dict[str, Any]]: ...
+    def near(self, lat: float, lon: float, radius_km: float) -> list[dict[str, Any]]: ...
+
+
+class QuestStore(Protocol):
     def get(self, quest_id: str) -> dict[str, Any] | None: ...
-    def pick(self, lat: float, lon: float) -> QuestStore: ...
+    def pick(self, lat: float, lon: float) -> RegionQuests: ...
     def regions(self) -> list[dict[str, Any]]: ...
+
+
+def _within_box(quests: list[dict[str, Any]], lat: float, lon: float, radius_km: float) -> list:
+    """Quests inside a box around the point; the ranker applies the exact radius."""
+    dlat = radius_km / 110.5
+    dlon = radius_km / (111.3 * max(math.cos(math.radians(lat)), 0.01))
+    return [q for q in quests if abs(q["lat"] - lat) <= dlat and abs(q["lon"] - lon) <= dlon]
 
 
 class JsonQuestStore:
@@ -43,6 +59,9 @@ class JsonQuestStore:
 
     def all(self) -> list[dict[str, Any]]:
         return self._quests
+
+    def near(self, lat: float, lon: float, radius_km: float) -> list[dict[str, Any]]:
+        return _within_box(self._quests, lat, lon, radius_km)
 
     def get(self, quest_id: str) -> dict[str, Any] | None:
         return self._by_id.get(quest_id)
@@ -89,6 +108,86 @@ class MultiRegionStore:
         return [s.meta()["region"] for s in self._stores.values()]
 
 
+# Quest columns, in the shape of a quests.json entry.
+_QUEST_SQL = """
+select id, region, species_key, scientific_name, common_name, taxon_group,
+       st_y(location::geometry) as lat, st_x(location::geometry) as lon,
+       gap, psi, p_find, p_detect, info_gain, effort, region_records, points
+from public.quests
+"""
+
+
+class PostgresRegion:
+    def __init__(self, pool: Any, meta: dict[str, Any]):
+        self._pool = pool
+        self._meta = meta
+
+    def meta(self) -> dict[str, Any]:
+        return self._meta
+
+    def near(self, lat: float, lon: float, radius_km: float) -> list[dict[str, Any]]:
+        with self._pool.connection() as db:
+            return db.execute(
+                _QUEST_SQL + "where region = %(region)s and st_dwithin(location, "
+                "st_setsrid(st_makepoint(%(lon)s, %(lat)s), 4326)::geography, %(metres)s)",
+                {
+                    "region": self._meta["region"]["slug"],
+                    "lat": lat,
+                    "lon": lon,
+                    "metres": radius_km * 1000,
+                },
+            ).fetchall()
+
+
+class PostgresQuestStore:
+    """Quests from Supabase Postgres + PostGIS (see supabase/migrations)."""
+
+    def __init__(self, pool: Any):
+        self._pool = pool
+
+    def _region_rows(self) -> list[dict[str, Any]]:
+        with self._pool.connection() as db:
+            return db.execute(
+                """
+                select r.slug, r.name, r.west, r.south, r.east, r.north,
+                       u.generated_at, u.source, u.records_used, u.params, u.model, u.id as run_id
+                from public.regions r join public.runs u on u.id = r.current_run
+                order by r.slug
+                """
+            ).fetchall()
+
+    @staticmethod
+    def _region(row: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "slug": row["slug"],
+            "name": row["name"],
+            "bbox": [row["west"], row["south"], row["east"], row["north"]],
+        }
+
+    def regions(self) -> list[dict[str, Any]]:
+        return [self._region(r) for r in self._region_rows()]
+
+    def pick(self, lat: float, lon: float) -> PostgresRegion:
+        rows = self._region_rows()
+        if not rows:
+            raise LookupError("no regions loaded: run `gapquest-jobs load`")
+        row = min(rows, key=lambda r: _distance_to_bbox(lat, lon, self._region(r)["bbox"]))
+        meta = {
+            "region": self._region(row),
+            "generated_at": row["generated_at"].isoformat(timespec="seconds"),
+            "source": row["source"],
+            "records_used": row["records_used"],
+            "params": row["params"],
+            "model": row["model"],
+            "run_id": row["run_id"],
+        }
+        return PostgresRegion(self._pool, meta)
+
+    def get(self, quest_id: str) -> dict[str, Any] | None:
+        with self._pool.connection() as db:
+            return db.execute(_QUEST_SQL + "where id = %s", (quest_id,)).fetchone()
+
+
 def load_store(path: Path) -> QuestStore:
     path = Path(path)
     if path.is_file():
@@ -99,4 +198,7 @@ def load_store(path: Path) -> QuestStore:
 
 @lru_cache(maxsize=1)
 def get_store() -> QuestStore:
+    url = database_url()
+    if url:
+        return PostgresQuestStore(get_pool(url))
     return load_store(Path(os.environ.get("GAPQUEST_QUESTS_PATH", DEFAULT_PATH)))

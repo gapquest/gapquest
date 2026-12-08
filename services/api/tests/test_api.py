@@ -2,6 +2,7 @@ import json
 
 import pytest
 from fastapi.testclient import TestClient
+from gapquest_api.events import SqliteEventStore, get_event_store
 from gapquest_api.main import app
 from gapquest_api.reports import SqliteReportStore, get_report_store
 from gapquest_api.store import JsonQuestStore, get_store
@@ -34,7 +35,16 @@ QUESTS = {
 
 
 @pytest.fixture(autouse=True)
-def report_store(tmp_path):
+def event_store(tmp_path):
+    """Every test gets its own empty events table (it survives overrides.clear())."""
+    store = SqliteEventStore(tmp_path / "events.sqlite")
+    app.dependency_overrides[get_event_store] = lambda: store
+    yield store
+    app.dependency_overrides.clear()
+
+
+@pytest.fixture(autouse=True)
+def report_store(tmp_path, event_store):
     """Every test gets its own empty reports database."""
     store = SqliteReportStore(tmp_path / "reports.sqlite")
     app.dependency_overrides[get_report_store] = lambda: store
@@ -201,3 +211,61 @@ def test_two_regions_each_served_where_the_person_is(tmp_path):
         c.get("/v1/quests", params={"lat": 39.95, "lon": -75.9}).json()["region"]["slug"] == "us-nj"
     )
     assert c.get("/v1/quests/us-ma:1:2:2").json()["region"] == "us-ma"
+
+
+def test_list_with_client_id_logs_impressions_in_rank_order(client, event_store):
+    r = client.get("/v1/quests", params={"lat": 40.0, "lon": -74.5, "client_id": "install-0001"})
+    body = r.json()
+    assert body["list_id"]
+    logged = event_store.all()
+    assert [e["quest_id"] for e in logged] == [q["id"] for q in body["quests"]]
+    assert [e["rank"] for e in logged] == list(range(body["count"]))
+    assert {e["event"] for e in logged} == {"impression"}
+    assert {e["list_id"] for e in logged} == {body["list_id"]}
+    # Without a client_id nothing is logged and there is no list id.
+    plain = client.get("/v1/quests", params={"lat": 40.0, "lon": -74.5}).json()
+    assert plain["list_id"] is None and len(event_store.all()) == len(logged)
+
+
+def test_app_events_are_saved_and_checked(client, event_store):
+    listed = client.get(
+        "/v1/quests", params={"lat": 40.0, "lon": -74.5, "client_id": "install-0001"}
+    ).json()
+    quest = listed["quests"][0]["id"]
+    ok = client.post(
+        "/v1/events",
+        json={
+            "client_id": "install-0001",
+            "events": [
+                {"event": "open", "quest_id": quest, "list_id": listed["list_id"]},
+                {"event": "start", "quest_id": quest},
+            ],
+        },
+    )
+    assert ok.status_code == 201 and ok.json() == {"saved": 2}
+    app_events = [e for e in event_store.all() if e["event"] != "impression"]
+    assert [(e["event"], e["list_id"]) for e in app_events] == [
+        ("open", listed["list_id"]),
+        ("start", None),
+    ]
+    # The app may not send impressions or outcomes, nor events for unknown quests.
+    bad_type = {"client_id": "install-0001", "events": [{"event": "found", "quest_id": quest}]}
+    assert client.post("/v1/events", json=bad_type).status_code == 422
+    unknown = {
+        "client_id": "install-0001",
+        "events": [{"event": "open", "quest_id": "us-nj:9:9:9"}],
+    }
+    assert client.post("/v1/events", json=unknown).status_code == 404
+    bad_id = {"client_id": "x", "events": [{"event": "open", "quest_id": quest}]}
+    assert client.post("/v1/events", json=bad_id).status_code == 422
+
+
+def test_on_site_report_is_logged_as_an_event(client, event_store):
+    quest = QUESTS["quests"][0]
+    r = _report(client, quest["id"], "not_found", lat=quest["lat"], lon=quest["lon"])
+    assert r.status_code == 201
+    assert [(e["event"], e["quest_id"]) for e in event_store.all()] == [("not_found", quest["id"])]
+    # Off site: saved as a report, but not an event.
+    other = QUESTS["quests"][1]
+    _report(client, other["id"], "not_found", lat=10.0, lon=10.0, client_id="install-0002")
+    assert len(event_store.all()) == 1

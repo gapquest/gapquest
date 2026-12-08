@@ -1,6 +1,6 @@
 import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
 
-import { formatDistance, missesLabel, questTitle, whyLabel } from "../lib/format";
+import { directionsUrl, formatDistance, missesLabel, questTitle, whyLabel } from "../lib/format";
 import type { Quest } from "../lib/types";
 import { colors, radius } from "../theme";
 import { ReportPanel } from "./ReportPanel";
@@ -11,9 +11,11 @@ interface Props {
   onPress: () => void;
   /** Called after a counted report, so the list can refresh. */
   onReported?: () => void;
+  /** Called when the person asks for directions (logged as a "start" event). */
+  onDirections?: () => void;
 }
 
-export function QuestCard({ quest, selected, onPress, onReported }: Props) {
+export function QuestCard({ quest, selected, onPress, onReported, onDirections }: Props) {
   const searched = missesLabel(quest.misses);
   return (
     <Pressable
@@ -49,6 +51,16 @@ export function QuestCard({ quest, selected, onPress, onReported }: Props) {
       {selected ? (
         <>
           <ReportPanel questId={quest.id} onCounted={() => onReported?.()} />
+          <Text
+            style={styles.link}
+            accessibilityRole="link"
+            onPress={() => {
+              onDirections?.();
+              Linking.openURL(directionsUrl(quest.lat, quest.lon));
+            }}
+          >
+            Directions →
+          </Text>
           <Text style={styles.link} onPress={() => Linking.openURL(quest.gbif_url)}>
             About this species on GBIF →
           </Text>

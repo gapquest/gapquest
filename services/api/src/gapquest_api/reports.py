@@ -16,8 +16,8 @@ from the quest; it is never stored. A report keeps the quest, the outcome, the
 minutes searched, that distance, and a random per-install id with no personal
 data in it.
 
-`SqliteReportStore` keeps the first slice free of infrastructure. A Supabase table
-with the same columns is in supabase/migrations.
+Stored in Supabase Postgres (`search_reports`, see supabase/migrations) when
+`DATABASE_URL` is set, else in a local SQLite file with the same columns.
 """
 
 from __future__ import annotations
@@ -26,11 +26,13 @@ import os
 import sqlite3
 import threading
 import uuid
+from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Protocol
 
+from .db import database_url, get_pool
 from .store import REPO_ROOT
 
 DEFAULT_DB = REPO_ROOT / "data" / "reports" / "reports.sqlite"
@@ -62,8 +64,15 @@ class DuplicateReport(Exception):
 
 class ReportStore(Protocol):
     def add(self, report: dict[str, Any]) -> dict[str, Any]: ...
-    def by_quest(self) -> dict[str, dict[str, int]]: ...
+    def by_quest(self, quest_ids: Iterable[str] | None = None) -> dict[str, dict[str, int]]: ...
     def all(self) -> list[dict[str, Any]]: ...
+
+
+def _tally(rows: Iterable[Any]) -> dict[str, dict[str, int]]:
+    out: dict[str, dict[str, int]] = {}
+    for r in rows:
+        out.setdefault(r["quest_id"], {"found": 0, "not_found": 0})[r["outcome"]] = r["n"]
+    return out
 
 
 class SqliteReportStore:
@@ -95,23 +104,79 @@ class SqliteReportStore:
             db.execute(f"insert into reports ({cols}) values ({marks})", row)
         return row
 
-    def by_quest(self) -> dict[str, dict[str, int]]:
-        """On-site outcomes per quest: {"quest id": {"found": n, "not_found": m}}."""
+    def by_quest(self, quest_ids: Iterable[str] | None = None) -> dict[str, dict[str, int]]:
+        """On-site outcomes per quest: {"quest id": {"found": n, "not_found": m}},
+        for the given quests (all quests if None)."""
+        sql = "select quest_id, outcome, count(*) as n from reports where on_site = 1"
+        args: list[str] = []
+        if quest_ids is not None:
+            args = list(quest_ids)
+            if not args:
+                return {}
+            sql += f" and quest_id in ({', '.join('?' * len(args))})"
         with self._connect() as db:
-            rows = db.execute(
-                "select quest_id, outcome, count(*) as n from reports where on_site = 1 "
-                "group by quest_id, outcome"
-            ).fetchall()
-        out: dict[str, dict[str, int]] = {}
-        for r in rows:
-            out.setdefault(r["quest_id"], {"found": 0, "not_found": 0})[r["outcome"]] = r["n"]
-        return out
+            return _tally(db.execute(sql + " group by quest_id, outcome", args).fetchall())
 
     def all(self) -> list[dict[str, Any]]:
         with self._connect() as db:
             return [dict(r) for r in db.execute("select * from reports order by created_at")]
 
 
+class PostgresReportStore:
+    """Reports in Supabase Postgres (`public.search_reports`)."""
+
+    def __init__(self, pool: Any):
+        self._pool = pool
+
+    def add(self, report: dict[str, Any]) -> dict[str, Any]:
+        row = {**report, "on_site": bool(report["on_site"])}
+        with self._pool.connection() as db, db.transaction():
+            # Serialise reports from one person for one quest, so a double tap
+            # cannot slip two rows past the duplicate check.
+            db.execute(
+                "select pg_advisory_xact_lock(hashtext(%s))",
+                (f"{row['client_id']}|{row['quest_id']}",),
+            )
+            dup = db.execute(
+                "select 1 from public.search_reports where client_id = %s and quest_id = %s "
+                "and created_at >= now() - %s",
+                (row["client_id"], row["quest_id"], DUPLICATE_WINDOW),
+            ).fetchone()
+            if dup:
+                raise DuplicateReport(row["quest_id"])
+            cols = ", ".join(row)
+            marks = ", ".join(f"%({k})s" for k in row)
+            saved = db.execute(
+                f"insert into public.search_reports ({cols}) values ({marks}) "
+                "returning id::text as id, created_at",
+                row,
+            ).fetchone()
+        return {**row, "id": saved["id"], "created_at": saved["created_at"].isoformat()}
+
+    def by_quest(self, quest_ids: Iterable[str] | None = None) -> dict[str, dict[str, int]]:
+        sql = "select quest_id, outcome, count(*) as n from public.search_reports where on_site"
+        args: tuple = ()
+        if quest_ids is not None:
+            ids = list(quest_ids)
+            if not ids:
+                return {}
+            sql += " and quest_id = any(%s)"
+            args = (ids,)
+        with self._pool.connection() as db:
+            return _tally(db.execute(sql + " group by quest_id, outcome", args).fetchall())
+
+    def all(self) -> list[dict[str, Any]]:
+        with self._pool.connection() as db:
+            return db.execute(
+                "select id::text as id, created_at, quest_id, region, species_key, cx, cy, "
+                "outcome, minutes, distance_m, on_site, client_id "
+                "from public.search_reports order by created_at"
+            ).fetchall()
+
+
 @lru_cache(maxsize=1)
 def get_report_store() -> ReportStore:
+    url = database_url()
+    if url:
+        return PostgresReportStore(get_pool(url))
     return SqliteReportStore(Path(os.environ.get("GAPQUEST_REPORTS_DB", DEFAULT_DB)))

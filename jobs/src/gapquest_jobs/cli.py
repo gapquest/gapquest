@@ -5,6 +5,8 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import os
+from datetime import date
 from pathlib import Path
 
 import polars as pl
@@ -29,6 +31,12 @@ from .regions import get_region
 from .reports import DEFAULT_DB as REPORTS_DB
 from .reports import export_darwin_core, load_reports, targeted_detectability
 from .tracking import Tracker, file_fingerprint
+from .validate import (
+    check_quests,
+    check_records,
+    previous_record_count,
+    previous_record_count_db,
+)
 
 log = logging.getLogger("gapquest_jobs")
 
@@ -36,6 +44,12 @@ log = logging.getLogger("gapquest_jobs")
 def _records(args: argparse.Namespace, region) -> tuple[pl.DataFrame, Path]:
     path = Path(args.records or f"data/sample/{region.slug}/records.parquet")
     return pl.read_parquet(path), path
+
+
+def _reports_source(args: argparse.Namespace) -> str:
+    """Where search reports are read from. The database URL holds a password, so it
+    is read here and never stored in `args` (which may be logged)."""
+    return args.reports or os.environ.get("DATABASE_URL") or str(REPORTS_DB)
 
 
 def _data_tags(region, path: Path | None, records: pl.DataFrame) -> dict[str, str]:
@@ -82,7 +96,13 @@ def _log_evaluation(t: Tracker, report: dict, gate: GateResult) -> None:
 
 def refresh(args: argparse.Namespace) -> None:
     region = get_region(args.region)
+    out_dir = Path(args.out) / region.slug
+    previous = previous_record_count(out_dir)
+    if previous is None and os.environ.get("DATABASE_URL") and not args.skip_checks:
+        # CI starts from a clean checkout: compare with the last run in Supabase.
+        previous = previous_record_count_db(os.environ["DATABASE_URL"], region.slug)
     path: Path | None
+    first_year = last_year = None
     if args.records:
         path = Path(args.records)
         records = pl.read_parquet(path)
@@ -90,10 +110,16 @@ def refresh(args: argparse.Namespace) -> None:
     else:
         records = fetch_region(region, years=args.years, per_year_cap=args.per_year_cap)
         source = "GBIF occurrence search API (includes iNaturalist research-grade and eBird)"
-        path = Path(args.out) / region.slug / "records.parquet"
+        last_year = date.today().year
+        first_year = last_year - args.years + 1
+    log.info("%d records", records.height)
+    if not args.skip_checks:
+        check_records(records, region, first_year, last_year, previous)
+        log.info("records passed the data checks")
+    if not args.records:
+        path = out_dir / "records.parquet"
         path.parent.mkdir(parents=True, exist_ok=True)
         records.write_parquet(path)
-    log.info("%d records", records.height)
 
     params = GapParams()
     lat0 = region.center[0]
@@ -134,7 +160,7 @@ def refresh(args: argparse.Namespace) -> None:
                 model = None
         if model:
             gaps = predict_p_find(gaps, records, lat0, params, model=model)
-            reports = load_reports(Path(args.reports)).filter(pl.col("region") == region.slug)
+            reports = load_reports(_reports_source(args)).filter(pl.col("region") == region.slug)
             search = targeted_detectability(reports, records, lat0)
             det_params = DetectParams(targeted_level=search["level"])
             gaps, det_summary = add_detectability(gaps, records, lat0, det_params)
@@ -156,8 +182,11 @@ def refresh(args: argparse.Namespace) -> None:
             )
             quests = build_quests(gaps, records, region, common_names=names, limit=args.limit)
 
+        if not args.skip_checks:
+            check_quests(quests, region)
+            log.info("quests passed the data checks")
         out = write_outputs(
-            Path(args.out) / region.slug,
+            out_dir,
             region,
             quests,
             cells,
@@ -174,6 +203,21 @@ def refresh(args: argparse.Namespace) -> None:
             }
         )
         log.info("wrote %d quests to %s", quests.height, out)
+
+
+def run_load(args: argparse.Namespace) -> None:
+    from .load import load_snapshot
+
+    region = get_region(args.region)
+    snapshot = Path(args.snapshot or f"data/processed/{region.slug}")
+    if not args.skip_checks:
+        payload = json.loads((snapshot / "quests.json").read_text())
+        check_quests(pl.DataFrame(payload["quests"], infer_schema_length=None), region)
+    result = load_snapshot(snapshot)
+    print(
+        f"loaded {result.quests:,} quests and {result.cells:,} cells for {result.region} "
+        f"(run {result.run_id}, snapshot {result.snapshot_sha256[:12]})"
+    )
 
 
 def run_evaluate(args: argparse.Namespace) -> None:
@@ -248,7 +292,7 @@ def run_calibration(args: argparse.Namespace) -> None:
 
 def run_export_reports(args: argparse.Namespace) -> None:
     region = get_region(args.region)
-    reports = load_reports(Path(args.reports)).filter(pl.col("region") == region.slug)
+    reports = load_reports(_reports_source(args)).filter(pl.col("region") == region.slug)
     quests_path = args.quests or f"data/sample/{region.slug}/quests.json"
     quests = (
         pl.read_parquet(Path(quests_path))
@@ -326,14 +370,26 @@ def main(argv: list[str] | None = None) -> None:
         "--source", help="with --records: where the records came from, for the snapshot credit"
     )
     r.add_argument(
+        "--skip-checks",
+        action="store_true",
+        help="skip the data checks (for synthetic test data outside any real region)",
+    )
+    r.add_argument(
         "--reports",
-        default=str(REPORTS_DB),
-        help="search reports from the app (sets targeted-search detectability)",
+        help="search reports from the app (sets targeted-search detectability); default: "
+        "Supabase if DATABASE_URL is set, else data/reports/reports.sqlite",
     )
     r.add_argument(
         "--no-model", action="store_true", help="skip the learned p_find model (gap score only)"
     )
     r.set_defaults(func=refresh)
+    ld = sub.add_parser(
+        "load", parents=[common], help="load a quest snapshot into Supabase (needs DATABASE_URL)"
+    )
+    ld.add_argument("--region", default="us-nj")
+    ld.add_argument("--snapshot", help="folder with quests.json (default: data/processed/<region>)")
+    ld.add_argument("--skip-checks", action="store_true", help="skip the quest data checks")
+    ld.set_defaults(func=run_load)
     e = sub.add_parser(
         "evaluate", parents=[common], help="hold-out test of the gap model against baselines"
     )
@@ -374,7 +430,7 @@ def main(argv: list[str] | None = None) -> None:
         help="write on-site search reports as Darwin Core presence/absence",
     )
     x.add_argument("--region", default="us-nj")
-    x.add_argument("--reports", default=str(REPORTS_DB))
+    x.add_argument("--reports", help="default: Supabase if DATABASE_URL is set, else SQLite")
     x.add_argument(
         "--quests", help="quests file, for scientific names (default: data/sample/<region>)"
     )

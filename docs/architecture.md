@@ -23,11 +23,11 @@ flowchart LR
   GBIF --> FETCH
 
   subgraph Store["Storage"]
-    JSON[(quests.json<br/>first slice)]
-    PG[(Supabase Postgres<br/>+ PostGIS, next)]
+    JSON[(quests.json<br/>offline mode)]
+    PG[(Supabase Postgres<br/>+ PostGIS)]
   end
   QUESTS --> JSON
-  QUESTS -.-> PG
+  JSON -- gapquest-jobs load --> PG
 
   subgraph API["services/api (FastAPI)"]
     EP["GET /v1/quests?lat&lon"]
@@ -56,7 +56,7 @@ Solid lines exist in this first slice; dotted lines are the next milestones.
 | `ml/` | Ranks quests for one person; later a learned ranker | Python (LightGBM + MLflow later) |
 | `services/api/` | Serves ranked quests near a location | FastAPI, Pydantic |
 | `apps/mobile/` | Map and list of quests for iOS, Android and web | Expo, React Native, TypeScript, MapLibre |
-| `supabase/` | Database schema (PostGIS) for the next milestone | Supabase Postgres |
+| `supabase/` | Database schema (PostGIS, row-level security), local stack config | Supabase Postgres, Auth |
 | `.github/workflows/` | CI and the daily data refresh | GitHub Actions |
 
 ## Design choices
@@ -69,14 +69,21 @@ Solid lines exist in this first slice; dotted lines are the next milestones.
   taxonomy (the GBIF backbone) and one licence model.
 * **Explainable ranking before learned ranking.** Every quest carries a `why` field.
   A learned ranker only replaces it once it beats this baseline on logged outcomes.
-* **No secrets in the client.** The app only knows the API URL. Supabase service keys
-  stay in the job and API environments.
+* **Works with or without a database.** With `DATABASE_URL` the API reads quests
+  from PostGIS and writes reports and events to Postgres; without it, it serves the
+  `quests.json` snapshots and uses a local SQLite file. Same API, same tests.
+* **No secrets in the client.** The app knows the API URL and Supabase's
+  publishable key, which is meant to be public: row-level security limits each
+  person to their own favourites, and reports and events have no public access.
+  `DATABASE_URL` stays in the job and API environments. See
+  [supabase.md](supabase.md).
 
 ## Roadmap
 
-1. Load job output into Supabase; `PostgresQuestStore` with PostGIS radius queries.
-2. Sign-in (Supabase Auth), favourite taxa, quest completion via iNaturalist upload.
-3. Hold-out evaluation of the gap model (see [gap-scoring.md](gap-scoring.md)).
+1. Done: job output loaded into Supabase; `PostgresQuestStore` with PostGIS radius
+   queries; sign-in (Supabase Auth) and favourite taxa; event logging.
+2. Quest completion via iNaturalist upload.
+3. Done: hold-out evaluation of the gap model (see [gap-scoring.md](gap-scoring.md)).
 4. LightGBM ranker trained on quest outcomes, tracked in MLflow.
 5. AI features: image embeddings for "similar species", pgvector quest matching,
    and a small species-ID helper.

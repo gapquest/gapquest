@@ -49,10 +49,10 @@ region the person is in (or the nearest one).
 
 ```
 apps/mobile/      Expo + React Native + TypeScript app (iOS, Android, web), MapLibre maps
-services/api/     FastAPI service: GET /v1/quests, GET /v1/regions, POST /v1/reports
+services/api/     FastAPI service: quests, regions, search reports, events
 jobs/             Nightly data job: fetch, grid, gap scores, quests (Python, Polars)
 ml/               Quest ranking (weighted score now, LightGBM later)
-supabase/         Postgres + PostGIS schema for the next milestone
+supabase/         Postgres + PostGIS schema (migrations), local config, email template
 data/sample/      Committed quest snapshots (one folder per region) so everything runs offline
 docs/             Architecture, gap model, data sources
 ```
@@ -85,6 +85,20 @@ GAPQUEST_QUESTS_PATH=data/processed uv run uvicorn gapquest_api.main:app
 `GAPQUEST_QUESTS_PATH` takes one `quests.json` (one region) or a folder holding
 `<region>/quests.json` (every region in it).
 
+Optional: serve quests from Supabase (Postgres + PostGIS), keep reports and events
+there, and turn on sign-in and favourite groups in the app. Everything above works
+without it. Setup, local and cloud: [docs/supabase.md](docs/supabase.md).
+
+```bash
+supabase start
+export DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres
+uv run gapquest-jobs load --region us-nj --snapshot data/sample/us-nj
+uv run uvicorn gapquest_api.main:app --reload
+```
+
+Every refresh checks the records it downloads and the quests it builds (Pandera) and
+stops before publishing if anything is wrong.
+
 Track experiments with MLflow (optional):
 
 ```bash
@@ -109,6 +123,11 @@ point, else the nearest.
 
 `GET /v1/regions` lists the regions served.
 
+With `client_id` (a random id the app makes each time it starts), the API logs the
+list it serves as impressions and returns a `list_id`. `POST /v1/events` records
+what the person did next (`open`, `start`) with that `list_id`. These events are
+what a learned ranker will train on ([docs/supabase.md](docs/supabase.md#quest-events)).
+
 `POST /v1/reports` records "found it" or "searched, not found" for a quest
 (`quest_id`, `outcome`, `minutes`, optional `lat`/`lon` for the on-site check, and a
 random `client_id`). On-site reports change the quests at once: a find removes the
@@ -120,9 +139,11 @@ Interactive docs at `/docs` when the API is running.
 
 - [x] Gap model, quests and ranked API (New Jersey and Massachusetts)
 - [x] Map + list app on iOS, Android and web
-- [ ] Supabase storage and PostGIS queries
+- [x] Supabase storage and PostGIS queries, data checks (Pandera), versioned loads ([setup](docs/supabase.md))
 - [x] "Found it" / "Searched, not found" reports: quests update at once, absences export as Darwin Core ([how it works](docs/search-reports.md))
-- [ ] Sign-in, favourite taxa, quest completion through iNaturalist
+- [x] Sign-in with an emailed code, favourite species groups saved to the account
+- [x] Event logging (impressions, opens, directions, search outcomes) for a learned ranker
+- [ ] Quest completion through iNaturalist
 - [x] Hold-out evaluation of the gap model ([results](docs/gap-scoring.md#hold-out-evaluation-new-jersey-2026))
 - [x] Learned gap model: gradient-boosted trees beat all hand-built scores on the 2026 hold-out (AUC 0.78)
 - [x] Value-of-information scoring module (`ml/src/gapquest_ml/voi.py`)

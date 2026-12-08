@@ -1,4 +1,5 @@
 /** Home screen: nearby data-gap quests on a map, with a ranked list below. */
+import type { Session } from "@supabase/supabase-js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -12,12 +13,17 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { AccountPanel } from "../components/AccountPanel";
 import QuestMap from "../components/QuestMap";
 import { QuestCard } from "../components/QuestCard";
 import { API_URL, fetchQuests } from "../lib/api";
+import { sendEvent } from "../lib/events";
 import { groupsOf } from "../lib/format";
 import { FALLBACK, getStartLocation } from "../lib/location";
+import { loadFavourites } from "../lib/preferences";
 import { shouldUseDemoLocation } from "../lib/region";
+import { CLIENT_ID } from "../lib/session";
+import { supabase } from "../lib/supabase";
 import type { QuestList } from "../lib/types";
 import { colors, radius } from "../theme";
 
@@ -32,16 +38,51 @@ export default function QuestsScreen() {
   const [group, setGroup] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const list = useRef<FlatList>(null);
+  const [session, setSession] = useState<Session | null>(null);
+  // Favourites with the account they belong to, so signing out hides them at once.
+  const [prefs, setPrefs] = useState<{ userId: string | null; groups: string[] }>({
+    userId: null,
+    groups: [],
+  });
+  const [showAccount, setShowAccount] = useState(false);
 
   useEffect(() => {
     getStartLocation().then(setWhere);
   }, []);
 
+  // Sign-in state (only when Supabase is configured).
+  useEffect(() => {
+    if (!supabase) return;
+    supabase.auth.getSession().then(({ data }) => setSession(data.session));
+    const { data } = supabase.auth.onAuthStateChange((_event, s) => setSession(s));
+    return () => data.subscription.unsubscribe();
+  }, []);
+
+  // Favourite groups follow the account: loaded on sign-in, cleared on sign-out.
+  const userId = session?.user.id ?? null;
+  useEffect(() => {
+    if (!supabase || !userId) return;
+    let live = true;
+    loadFavourites(supabase, userId).then(
+      (groups) => live && setPrefs({ userId, groups }),
+      () => live && setPrefs({ userId, groups: [] }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [userId]);
+  const favourites = useMemo(
+    () => (userId && prefs.userId === userId ? prefs.groups : []),
+    [prefs, userId],
+  );
+  const setFavourites = (groups: string[]) => setPrefs({ userId, groups });
+  const favouritesKey = favourites.join("|");
+
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!where) return;
     let live = true;
-    fetchQuests(where).then(
+    fetchQuests(where, { groups: favourites, clientId: CLIENT_ID }).then(
       (d) => {
         if (!live) return;
         // Outside the region with data and nothing nearby: show the demo area instead
@@ -60,7 +101,9 @@ export default function QuestsScreen() {
     return () => {
       live = false;
     };
-  }, [where, attempt]);
+    // favouritesKey stands for favourites (a new array on every change).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [where, attempt, favouritesKey]);
 
   const retry = () => {
     setError(null);
@@ -74,6 +117,7 @@ export default function QuestsScreen() {
   const groups = useMemo(() => groupsOf(data?.quests ?? []), [data]);
 
   const select = (id: string) => {
+    if (id !== selectedId) sendEvent(API_URL, CLIENT_ID, "open", id, data?.list_id);
     setSelectedId(id);
     const index = quests.findIndex((q) => q.id === id);
     if (index >= 0) list.current?.scrollToIndex({ index, viewPosition: 0.1, animated: true });
@@ -81,12 +125,28 @@ export default function QuestsScreen() {
 
   const header = (
     <View style={styles.header}>
-      <Text style={styles.brand}>
-        Gap<Text style={{ color: colors.lime }}>Quest</Text>
-      </Text>
+      <View style={styles.titleRow}>
+        <Text style={styles.brand}>
+          Gap<Text style={{ color: colors.lime }}>Quest</Text>
+        </Text>
+        {supabase ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => setShowAccount((v) => !v)}
+            style={[styles.filter, showAccount && styles.filterOn]}
+          >
+            <Text style={[styles.filterText, showAccount && { color: colors.bg }]}>
+              {session ? `★ Favourites${favourites.length ? ` (${favourites.length})` : ""}` : "Sign in"}
+            </Text>
+          </Pressable>
+        ) : null}
+      </View>
       <Text style={styles.subtitle}>
         Species scientists are missing data on, near {where?.label ?? "you"}.
       </Text>
+      {showAccount ? (
+        <AccountPanel session={session} favourites={favourites} onFavouritesChange={setFavourites} />
+      ) : null}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 12 }}>
         {[null, ...groups].map((g) => (
           <Pressable
@@ -131,6 +191,7 @@ export default function QuestsScreen() {
           selected={item.id === selectedId}
           onPress={() => select(item.id)}
           onReported={() => setAttempt((n) => n + 1)}
+          onDirections={() => sendEvent(API_URL, CLIENT_ID, "start", item.id, data?.list_id)}
         />
       )}
     />
@@ -163,6 +224,7 @@ export default function QuestsScreen() {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   header: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12 },
+  titleRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   brand: { color: colors.text, fontSize: 28, fontWeight: "800", letterSpacing: -0.5 },
   subtitle: { color: colors.muted, fontSize: 14, marginTop: 4 },
   filter: {

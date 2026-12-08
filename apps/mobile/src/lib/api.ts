@@ -6,7 +6,7 @@ export const API_URL = process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:8000
 
 export async function fetchQuests(
   where: LatLon,
-  opts: { radiusKm?: number; limit?: number; groups?: string[] } = {},
+  opts: { radiusKm?: number; limit?: number; groups?: string[]; clientId?: string } = {},
 ): Promise<QuestList> {
   const params = new URLSearchParams({
     lat: String(where.lat),
@@ -15,6 +15,8 @@ export async function fetchQuests(
     limit: String(opts.limit ?? 60),
   });
   for (const g of opts.groups ?? []) params.append("groups", g);
+  // With a client id the API logs the list it serves (impressions) and returns its list_id.
+  if (opts.clientId) params.set("client_id", opts.clientId);
   const res = await fetch(`${API_URL}/v1/quests?${params}`);
   if (!res.ok) throw new Error(`API returned ${res.status}`);
   return (await res.json()) as QuestList;
