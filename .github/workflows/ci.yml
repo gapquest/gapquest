@@ -26,6 +26,26 @@ jobs:
       - run: uv run ruff format --check .
       - run: uv run pytest -q
 
+  postgres:
+    name: Supabase (Postgres + PostGIS, migrations, RLS)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      # Only the database: applies supabase/migrations to a fresh local Postgres.
+      - run: supabase db start
+      # Our schema only: PostGIS's own functions (in `extensions`) do not pass the linter.
+      - run: supabase db lint --schema public --fail-on error
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+      - run: uv sync --locked
+      - run: uv run pytest -q -m postgres
+        env:
+          GAPQUEST_TEST_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+
   mobile:
     name: App (Expo, TypeScript)
     runs-on: ubuntu-latest

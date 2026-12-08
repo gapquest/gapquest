@@ -1,7 +1,8 @@
 name: Data refresh
 
-# Pulls fresh GBIF records for each region, recomputes gap scores and quests,
-# and uploads them as a build artifact. Loading into Supabase comes next.
+# Pulls fresh GBIF records for each region, checks them, recomputes gap scores and
+# quests, loads them into Supabase (when the DATABASE_URL secret is set) and
+# uploads them as a build artifact.
 on:
   schedule:
     - cron: "17 6 * * *" # daily, 06:17 UTC
@@ -25,6 +26,10 @@ jobs:
   refresh:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    env:
+      # Optional repository secret. When set, reports are read from Supabase and
+      # the new quests are loaded there; when not, the job only uploads artifacts.
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
     strategy:
       fail-fast: false
       matrix:
@@ -41,6 +46,9 @@ jobs:
           --region "${{ matrix.region }}"
           --per-year-cap "${{ inputs.per_year_cap || '10000' }}"
           --out data/processed
+      - name: Load into Supabase
+        if: env.DATABASE_URL != ''
+        run: uv run gapquest-jobs load --region "${{ matrix.region }}"
       - uses: actions/upload-artifact@v4
         with:
           name: quests-${{ matrix.region }}

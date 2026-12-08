@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import os
+import re
+import uuid
 from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Query
@@ -11,6 +13,7 @@ from gapquest_ml import TYPICAL_DETECT, haversine_km, rank_quests, rank_quests_v
 from gapquest_ml.voi import posterior_after_miss, presence_from_find
 from pydantic import BaseModel, Field
 
+from .events import EventStore, get_event_store
 from .reports import ON_SITE_KM, DuplicateReport, ReportStore, get_report_store
 from .store import QuestStore, get_store
 
@@ -79,13 +82,35 @@ class ReportOut(BaseModel):
     p_present_after: float | None = None
 
 
+CLIENT_ID = r"^[A-Za-z0-9_-]{8,64}$"
+QUEST_ID = re.compile(r"^[a-z]{2}-[a-z]{2}:-?\d+:-?\d+:\d+$")
+
+
 class QuestList(BaseModel):
     region: dict
     generated_at: str
     source: str
     count: int
     ranker: str
+    # Set when the request carried a client_id: the served list was logged as
+    # impressions under this id, and the app sends it back with later events.
+    list_id: str | None = None
     quests: list[RankedQuest]
+
+
+class EventIn(BaseModel):
+    event: Literal["open", "start", "skip"]
+    quest_id: str = Field(max_length=80)
+    list_id: uuid.UUID | None = None
+
+
+class EventsIn(BaseModel):
+    client_id: str = Field(pattern=CLIENT_ID, description="random install id")
+    events: list[EventIn] = Field(min_length=1, max_length=50)
+
+
+class EventsOut(BaseModel):
+    saved: int
 
 
 def _with_links(q: dict) -> dict:
@@ -94,6 +119,7 @@ def _with_links(q: dict) -> dict:
 
 Store = Annotated[QuestStore, Depends(get_store)]
 Reports = Annotated[ReportStore, Depends(get_report_store)]
+Events = Annotated[EventStore, Depends(get_event_store)]
 
 
 @app.get("/health")
@@ -111,6 +137,7 @@ def list_regions(store: Store) -> list[dict]:
 def list_quests(
     store: Store,
     reports: Reports,
+    events: Events,
     lat: Annotated[float, Query(ge=-90, le=90)],
     lon: Annotated[float, Query(ge=-180, le=180)],
     radius_km: Annotated[float, Query(gt=0, le=200)] = 25,
@@ -123,26 +150,54 @@ def list_quests(
             "weighted: the original transparent weighted score"
         ),
     ] = "voi",
+    client_id: Annotated[
+        str | None,
+        Query(pattern=CLIENT_ID, description="random install id; logs the list as impressions"),
+    ] = None,
 ) -> QuestList:
-    region = store.pick(lat, lon)  # the region containing the person, or the nearest
+    try:
+        region = store.pick(lat, lon)  # the region containing the person, or the nearest
+    except LookupError as e:
+        raise HTTPException(status_code=503, detail=str(e)) from None
     meta = region.meta()
-    done = reports.by_quest()
+    # Sorted by id so that ties rank the same whichever store answered.
+    nearby = sorted(region.near(lat, lon, radius_km), key=lambda q: q["id"])
+    done = reports.by_quest([q["id"] for q in nearby])
     # A species found on site fills the gap: drop the quest. Misses lower P(present).
     quests = [
         {**q, "misses": done.get(q["id"], {}).get("not_found", 0)}
-        for q in region.all()
+        for q in nearby
         if not done.get(q["id"], {}).get("found")
     ]
     if ranker == "voi" and not all(q.get("p_find") is not None for q in quests):
         ranker = "weighted"  # snapshot built without the learned model
     rank = rank_quests_voi if ranker == "voi" else rank_quests
     ranked = rank(quests, lat, lon, radius_km, groups or (), limit=limit)
+    list_id = None
+    if client_id and ranked:
+        list_id = str(uuid.uuid4())
+        events.add_many(
+            [
+                {
+                    "client_id": client_id,
+                    "list_id": list_id,
+                    "event": "impression",
+                    "quest_id": q["id"],
+                    "region": q["region"],
+                    "rank": i,
+                    "ranker": ranker,
+                    "score": q["score"],
+                }
+                for i, q in enumerate(ranked)
+            ]
+        )
     return QuestList(
         region=meta["region"],
         generated_at=meta["generated_at"],
         source=meta["source"],
         count=len(ranked),
         ranker=ranker,
+        list_id=list_id,
         quests=[RankedQuest(**_with_links(q)) for q in ranked],
     )
 
@@ -156,7 +211,7 @@ def get_quest(quest_id: str, store: Store) -> Quest:
 
 
 @app.post("/v1/reports", response_model=ReportOut, status_code=201)
-def add_report(body: ReportIn, store: Store, reports: Reports) -> ReportOut:
+def add_report(body: ReportIn, store: Store, reports: Reports, events: Events) -> ReportOut:
     """Record "found it" or "searched, not found" for a quest."""
     q = store.get(body.quest_id)
     if q is None:
@@ -189,6 +244,17 @@ def add_report(body: ReportIn, store: Store, reports: Reports) -> ReportOut:
             status_code=409, detail="you already reported this quest in the last hour"
         ) from None
 
+    if on_site:
+        events.add_many(
+            [
+                {
+                    "client_id": body.client_id,
+                    "event": body.outcome,
+                    "quest_id": q["id"],
+                    "region": q["region"],
+                }
+            ]
+        )
     out = ReportOut(
         id=saved["id"],
         on_site=on_site,
@@ -213,3 +279,25 @@ def add_report(body: ReportIn, store: Store, reports: Reports) -> ReportOut:
             out.p_present_before = round(p, 4)
             out.p_present_after = round(posterior_after_miss(p, p_detect), 4)
     return out
+
+
+@app.post("/v1/events", response_model=EventsOut, status_code=201)
+def add_events(body: EventsIn, store: Store, events: Events) -> EventsOut:
+    """Log what the person did with quests: opened, started (directions) or skipped.
+    Impressions and search outcomes are logged by the API itself."""
+    for e in body.events:
+        if not QUEST_ID.match(e.quest_id) or store.get(e.quest_id) is None:
+            raise HTTPException(status_code=404, detail=f"quest not found: {e.quest_id}")
+    saved = events.add_many(
+        [
+            {
+                "client_id": body.client_id,
+                "list_id": str(e.list_id) if e.list_id else None,
+                "event": e.event,
+                "quest_id": e.quest_id,
+                "region": e.quest_id.split(":", 1)[0],
+            }
+            for e in body.events
+        ]
+    )
+    return EventsOut(saved=saved)

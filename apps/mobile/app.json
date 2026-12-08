@@ -33,7 +33,8 @@
           "locationWhenInUsePermission": "GapQuest uses your location to find nearby species that scientists are missing data on."
         }
       ],
-      "@maplibre/maplibre-react-native"
+      "@maplibre/maplibre-react-native",
+      "expo-sqlite"
     ],
     "scheme": "gapquest",
     "experiments": {

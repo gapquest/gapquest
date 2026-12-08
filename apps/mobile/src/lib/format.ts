@@ -38,3 +38,8 @@ export function groupsOf(quests: Pick<Quest, "taxon_group">[]): string[] {
   for (const q of quests) counts.set(q.taxon_group, (counts.get(q.taxon_group) ?? 0) + 1);
   return [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([g]) => g);
 }
+
+/** A link that opens walking or driving directions to the quest in the maps app. */
+export function directionsUrl(lat: number, lon: number): string {
+  return `https://www.google.com/maps/dir/?api=1&destination=${lat.toFixed(5)},${lon.toFixed(5)}`;
+}

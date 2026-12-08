@@ -1,0 +1,254 @@
+"""End to end against Supabase Postgres + PostGIS (the local stack, not production).
+
+    supabase start
+    GAPQUEST_TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres \\
+        uv run pytest -m postgres
+
+Skipped unless GAPQUEST_TEST_DATABASE_URL is set. It loads and deletes data for a
+made-up region (`zz-qa`), and refuses to run against anything but localhost.
+"""
+
+import json
+import os
+import uuid
+from urllib.parse import urlparse
+
+import pytest
+from fastapi.testclient import TestClient
+from gapquest_api.db import get_pool
+from gapquest_api.events import PostgresEventStore, get_event_store
+from gapquest_api.main import app
+from gapquest_api.reports import PostgresReportStore, get_report_store
+from gapquest_api.store import PostgresQuestStore, get_store
+
+URL = os.environ.get("GAPQUEST_TEST_DATABASE_URL")
+pytestmark = [
+    pytest.mark.postgres,
+    pytest.mark.skipif(not URL, reason="set GAPQUEST_TEST_DATABASE_URL to a local Supabase"),
+]
+SLUG = "zz-qa"
+BBOX = [10.0, 10.0, 10.5, 10.5]
+
+
+def _snapshot(tmp_path, generated_at, n=6, far=True):
+    quests = [
+        {
+            "id": f"{SLUG}:{i}:{i}:{100 + i}",
+            "region": SLUG,
+            "species_key": 100 + i,
+            "scientific_name": f"Sp {i}",
+            "common_name": f"Test {i}",
+            "taxon_group": "Birds" if i % 2 else "Plants",
+            "lat": 10.2 + 0.005 * i,
+            "lon": 10.2,
+            "gap": 0.2 + 0.05 * i,
+            "psi": 0.5,
+            "p_find": 0.05 + 0.02 * i,
+            "p_detect": 0.5,
+            "info_gain": 0.3,
+            "effort": 2.0,
+            "region_records": 30,
+            "points": 10 + 10 * i,
+        }
+        for i in range(n)
+    ]
+    if far:  # 40 km north: outside a 25 km search
+        quests.append({**quests[0], "id": f"{SLUG}:0:40:999", "species_key": 999, "lat": 10.56})
+    payload = {
+        "region": {"slug": SLUG, "name": "QA test region", "bbox": BBOX},
+        "generated_at": generated_at,
+        "source": "test",
+        "records_used": 123,
+        "params": {"cell_km": 1.0},
+        "model": {"calibration": "centred"},
+        "quests": quests,
+    }
+    folder = tmp_path / generated_at[:10]
+    folder.mkdir()
+    (folder / "quests.json").write_text(json.dumps(payload))
+    return folder
+
+
+def _cleanup(db):
+    for table in ("quest_events", "search_reports", "quests", "cells"):
+        db.execute(f"delete from public.{table} where region = %s", (SLUG,))
+    db.execute("update public.regions set current_run = null where slug = %s", (SLUG,))
+    db.execute("delete from public.runs where region = %s", (SLUG,))
+    db.execute("delete from public.regions where slug = %s", (SLUG,))
+
+
+@pytest.fixture(scope="module")
+def pool():
+    host = urlparse(URL).hostname
+    if host not in ("127.0.0.1", "localhost", "::1"):
+        pytest.skip(f"refusing to run destructive tests against {host}")
+    p = get_pool(URL)
+    with p.connection() as db:
+        _cleanup(db)
+    yield p
+    with p.connection() as db:
+        _cleanup(db)
+
+
+@pytest.fixture
+def loaded(tmp_path, pool):
+    from gapquest_jobs.load import load_snapshot
+
+    load_snapshot(_snapshot(tmp_path, "2026-12-01T00:00:00+00:00", far=False), URL)
+    result = load_snapshot(_snapshot(tmp_path, "2026-12-08T00:00:00+00:00"), URL)
+    yield result
+    with pool.connection() as db:
+        _cleanup(db)
+
+
+@pytest.fixture
+def client(pool, loaded):
+    app.dependency_overrides[get_store] = lambda: PostgresQuestStore(pool)
+    app.dependency_overrides[get_report_store] = lambda: PostgresReportStore(pool)
+    app.dependency_overrides[get_event_store] = lambda: PostgresEventStore(pool)
+    yield TestClient(app)
+    app.dependency_overrides.clear()
+
+
+def test_load_replaces_the_snapshot_and_keeps_its_history(pool, loaded):
+    with pool.connection() as db:
+        runs = db.execute(
+            "select id, generated_at, quests, model from public.runs where region = %s order by id",
+            (SLUG,),
+        ).fetchall()
+        current = db.execute(
+            "select current_run from public.regions where slug = %s", (SLUG,)
+        ).fetchone()["current_run"]
+        quests = db.execute(
+            "select count(*) as n, min(run_id) as a, max(run_id) as b from public.quests "
+            "where region = %s",
+            (SLUG,),
+        ).fetchone()
+    assert [r["quests"] for r in runs] == [6, 7]
+    assert current == runs[-1]["id"] == loaded.run_id
+    assert quests["n"] == 7 and quests["a"] == quests["b"] == loaded.run_id
+    assert runs[-1]["model"] == {"calibration": "centred"}
+
+    from gapquest_jobs.validate import previous_record_count_db
+
+    assert previous_record_count_db(URL, SLUG) == 123  # the nightly count check uses it
+
+
+def test_store_finds_nearby_quests_with_postgis(pool, loaded):
+    store = PostgresQuestStore(pool)
+    assert {"slug": SLUG, "name": "QA test region", "bbox": BBOX} in store.regions()
+    region = store.pick(10.2, 10.2)
+    assert region.meta()["region"]["slug"] == SLUG
+    assert region.meta()["generated_at"].startswith("2026-12-08")
+    near = {q["id"] for q in region.near(10.2, 10.2, 25)}
+    assert len(near) == 6 and f"{SLUG}:0:40:999" not in near
+    q = store.get(f"{SLUG}:2:2:102")
+    assert q["lat"] == pytest.approx(10.21) and q["lon"] == pytest.approx(10.2)
+    assert q["p_find"] == pytest.approx(0.09)
+
+
+def test_api_end_to_end_on_postgres(client, pool):
+    listed = client.get(
+        "/v1/quests", params={"lat": 10.2, "lon": 10.2, "client_id": "qa-install-1"}
+    ).json()
+    assert listed["region"]["slug"] == SLUG and listed["ranker"] == "voi"
+    assert listed["count"] == 6 and listed["list_id"]
+    top = listed["quests"][0]
+
+    miss = {
+        "quest_id": top["id"],
+        "outcome": "not_found",
+        "minutes": 20,
+        "lat": top["lat"],
+        "lon": top["lon"],
+        "client_id": "qa-install-1",
+    }
+    r = client.post("/v1/reports", json=miss)
+    assert r.status_code == 201 and r.json()["counted"]
+    assert client.post("/v1/reports", json=miss).status_code == 409  # duplicate
+    again = client.get("/v1/quests", params={"lat": 10.2, "lon": 10.2}).json()
+    assert next(q for q in again["quests"] if q["id"] == top["id"])["misses"] == 1
+
+    found = {**miss, "outcome": "found", "client_id": "qa-install-2"}
+    assert client.post("/v1/reports", json=found).status_code == 201
+    after = client.get("/v1/quests", params={"lat": 10.2, "lon": 10.2}).json()
+    assert top["id"] not in {q["id"] for q in after["quests"]}
+
+    opened = {
+        "client_id": "qa-install-1",
+        "events": [{"event": "open", "quest_id": top["id"], "list_id": listed["list_id"]}],
+    }
+    assert client.post("/v1/events", json=opened).status_code == 201
+
+    with pool.connection() as db:
+        events = db.execute(
+            "select event, rank, list_id::text as list_id from public.quest_events "
+            "where region = %s order by id",
+            (SLUG,),
+        ).fetchall()
+    impressions = [e for e in events if e["event"] == "impression"]
+    assert [e["rank"] for e in impressions] == list(range(6))
+    assert {e["list_id"] for e in impressions} == {listed["list_id"]}
+    assert [e["event"] for e in events if e["event"] != "impression"] == [
+        "not_found",
+        "found",
+        "open",
+    ]
+
+
+def test_nightly_job_reads_reports_from_postgres(client):
+    from gapquest_jobs.reports import load_reports
+
+    q = client.get("/v1/quests", params={"lat": 10.2, "lon": 10.2}).json()["quests"][0]
+    body = {"quest_id": q["id"], "outcome": "not_found", "minutes": 5, "client_id": "qa-install-3"}
+    client.post("/v1/reports", json={**body, "lat": q["lat"], "lon": q["lon"]})
+    reports = load_reports(URL).filter(region=SLUG)
+    assert reports.height == 1
+    assert reports.row(0, named=True)["on_site"] == 1
+
+
+def test_row_level_security(pool, loaded):
+    """Anyone may read quests; reports and events are private; each signed-in
+    person reads and writes only their own favourites."""
+    me, other = str(uuid.uuid4()), str(uuid.uuid4())
+    with pool.connection() as db:
+        for uid in (me, other):
+            db.execute(
+                "insert into auth.users (id, email, aud, role) "
+                "values (%s, %s, 'authenticated', 'authenticated')",
+                (uid, f"{uid[:8]}@example.org"),
+            )
+        try:
+            with db.transaction():
+                db.execute("set local role anon")
+                assert (
+                    db.execute(
+                        "select count(*) as n from public.quests where region = %s", (SLUG,)
+                    ).fetchone()["n"]
+                    == 7
+                )
+                for table in ("search_reports", "quest_events"):
+                    assert (
+                        db.execute(f"select count(*) as n from public.{table}").fetchone()["n"] == 0
+                    )
+            with db.transaction():
+                db.execute("set local role authenticated")
+                db.execute(
+                    "select set_config('request.jwt.claims', %s, true)",
+                    (json.dumps({"sub": me, "role": "authenticated"}),),
+                )
+                db.execute(
+                    "insert into public.user_preferences (user_id, favourite_groups) "
+                    "values (%s, '{Birds,Fungi}')",
+                    (me,),
+                )
+                rows = db.execute(
+                    "select user_id::text as u from public.user_preferences"
+                ).fetchall()
+                assert [r["u"] for r in rows] == [me]
+                with pytest.raises(Exception, match="row-level security"), db.transaction():
+                    db.execute(
+                        "insert into public.user_preferences (user_id) values (%s)", (other,)
+                    )
+        finally:
+            db.execute("delete from auth.users where id = any(%s::uuid[])", ([me, other],))

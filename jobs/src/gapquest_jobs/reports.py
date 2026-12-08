@@ -13,8 +13,9 @@ Two uses:
   ready to share with GBIF. Locations are the 1 km cell centre (generalised, with
   the matching uncertainty), never a person's position.
 
-Reports are read from the API's SQLite file (`GAPQUEST_REPORTS_DB`, default
-data/reports/reports.sqlite).
+Reports are read from Supabase Postgres (`public.search_reports`) when given a
+`postgres://` URL (the CLI uses `DATABASE_URL` when it is set), else from the
+API's local SQLite file (default data/reports/reports.sqlite).
 """
 
 from __future__ import annotations
@@ -30,8 +31,13 @@ DEFAULT_DB = Path("data/reports/reports.sqlite")
 CELL_UNCERTAINTY_M = 710  # half the diagonal of a 1 km cell
 
 
-def load_reports(path: Path = DEFAULT_DB) -> pl.DataFrame:
-    """All reports, or an empty frame if the file does not exist."""
+def is_database_url(source: str | Path) -> bool:
+    return str(source).startswith(("postgres://", "postgresql://"))
+
+
+def load_reports(path: str | Path = DEFAULT_DB) -> pl.DataFrame:
+    """All reports from a Postgres URL or a SQLite file (empty if the file does not
+    exist)."""
     cols = {
         "id": pl.Utf8,
         "created_at": pl.Utf8,
@@ -46,6 +52,15 @@ def load_reports(path: Path = DEFAULT_DB) -> pl.DataFrame:
         "on_site": pl.Int64,
         "client_id": pl.Utf8,
     }
+    if is_database_url(path):
+        import psycopg
+
+        with psycopg.connect(str(path), prepare_threshold=None) as db:
+            rows = db.execute(
+                "select id::text, created_at::text, quest_id, region, species_key, cx, cy, "
+                "outcome, minutes, distance_m, on_site::int, client_id from public.search_reports"
+            ).fetchall()
+        return pl.DataFrame(rows, schema=cols, orient="row")
     if not Path(path).exists():
         return pl.DataFrame(schema=cols)
     with sqlite3.connect(path) as db:
