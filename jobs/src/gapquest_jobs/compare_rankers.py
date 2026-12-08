@@ -31,15 +31,23 @@ Metrics per top-k list, averaged over users:
 * `unique_species`: distinct species in the list (variety for the person).
 * `share_birds`, `share_plants`: taxonomic balance of the lists.
 * `mean_distance_km`: how far the person must go.
+
+With a trained ranker model (`ranker.py`), a `learned` arm re-orders the VOI pool
+with the learned ranker and is scored the same way; `learned_vs_voi` then holds the
+paired difference in realized bits per user with a 95% bootstrap interval (users
+resampled), which the ranker promotion gate reads.
 """
 
 from __future__ import annotations
 
 import random
+from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partial
 
+import numpy as np
 import polars as pl
-from gapquest_ml import rank_quests, rank_quests_voi
+from gapquest_ml import RankerModel, rank_quests, rank_quests_learned, rank_quests_voi
 from gapquest_ml.voi import (
     TYPICAL_DETECT,
     binary_entropy,
@@ -76,7 +84,26 @@ class CompareConfig:
     seed: int = 7
 
 
-def compare_rankers(records: pl.DataFrame, region: Region, cfg: CompareConfig) -> dict:
+ARMS = ("weighted", "voi_fixed", "voi")
+
+
+@dataclass
+class YearSetup:
+    """Everything one test year shares between the rankers: the quest pools (with the
+    shared belief and the year's outcome joined on) and the simulated users."""
+
+    test_year: int
+    pools: dict[str, pl.DataFrame]
+    users: list[tuple[float, float]]
+
+
+def prepare_year(
+    records: pl.DataFrame,
+    region: Region,
+    cfg: CompareConfig,
+    arms: tuple[str, ...] = ARMS,
+) -> YearSetup:
+    """Steps 1-3 of the set-up above for `cfg.test_year`, building only `arms`."""
     lat0 = region.center[0]
     params = GapParams()
     before = records.filter(pl.col("year") < cfg.test_year)
@@ -90,22 +117,24 @@ def compare_rankers(records: pl.DataFrame, region: Region, cfg: CompareConfig) -
         "species_key", "cx", "cy", "label", "holdout_effort"
     )
 
-    pools = {
-        "weighted": build_quests(
+    builders = {
+        "weighted": lambda: build_quests(
             gaps.drop("p_find", "p_detect"), before, region, min_gap=cfg.min_gap
         ),
-        "voi_fixed": build_quests(gaps.drop("p_detect"), before, region),
-        "voi": build_quests(gaps, before, region),
+        "voi_fixed": lambda: build_quests(gaps.drop("p_detect"), before, region),
+        "voi": lambda: build_quests(gaps, before, region),
     }
     belief = gaps.select(
         "species_key", "cx", "cy", "p_find", pl.col("p_detect").alias("belief_detect")
     )
-    for name, pool in pools.items():
+    pools = {}
+    for name in arms:
         # One shared belief for scoring every list: the learned p_find of each pair
         # and its species' detectability. Each pool keeps the p_detect its ranker uses
         # (none for weighted, 0.5 for voi_fixed, per species for voi).
         pools[name] = (
-            pool.drop("p_find", "info_gain")
+            builders[name]()
+            .drop("p_find", "info_gain")
             .with_columns(
                 pl.col("id").str.split(":").list.get(1).cast(pl.Int32).alias("cx"),
                 pl.col("id").str.split(":").list.get(2).cast(pl.Int32).alias("cy"),
@@ -126,25 +155,67 @@ def compare_rankers(records: pl.DataFrame, region: Region, cfg: CompareConfig) -
     )
     cells = list(looked.select("lat", "lon").iter_rows())
     users = random.Random(cfg.seed).sample(cells, min(cfg.users, len(cells)))
+    return YearSetup(cfg.test_year, pools, users)
 
-    rankers = {"weighted": rank_quests, "voi_fixed": rank_quests_voi, "voi": rank_quests_voi}
+
+def paired_bootstrap(
+    diffs: list[float], resamples: int = 1000, seed: int = 7
+) -> tuple[float, float, float]:
+    """Mean of paired per-user differences and its 95% percentile interval
+    (users resampled with replacement)."""
+    d = np.asarray(diffs, dtype=float)
+    if d.size == 0:
+        return float("nan"), float("nan"), float("nan")
+    rng = np.random.default_rng(seed)
+    means = d[rng.integers(0, d.size, size=(resamples, d.size))].mean(axis=1)
+    low, high = np.percentile(means, [2.5, 97.5])
+    return float(d.mean()), float(low), float(high)
+
+
+def compare_rankers(
+    records: pl.DataFrame,
+    region: Region,
+    cfg: CompareConfig,
+    model: RankerModel | None = None,
+    setup: YearSetup | None = None,
+    arms: tuple[str, ...] = ARMS,
+    bootstrap: int = 1000,
+) -> dict:
+    """Score each ranker's top `k` on `cfg.test_year`. With `model`, adds a `learned`
+    arm (the learned ranker over the VOI pool) and `learned_vs_voi`: the paired
+    difference in realized bits per user, with a 95% bootstrap interval."""
+    if model is not None and "voi" not in arms:
+        arms = (*arms, "voi")
+    setup = setup or prepare_year(records, region, cfg, arms)
+    pools, users = setup.pools, setup.users
+
+    rankers: dict[str, tuple[Callable, str]] = {
+        "weighted": (rank_quests, "weighted"),
+        "voi_fixed": (rank_quests_voi, "voi_fixed"),
+        "voi": (rank_quests_voi, "voi"),
+    }
+    rankers = {a: rankers[a] for a in arms}
+    if model is not None:
+        rankers["learned"] = (partial(rank_quests_learned, model=model), "voi")
     results = {}
-    for name, rank in rankers.items():
-        pool = pools[name].to_dicts()
+    per_user: dict[str, dict[int, float]] = {}
+    for name, (rank, pool_name) in rankers.items():
+        pool = pools[pool_name].to_dicts()
         rows = []
-        for lat, lon in users:
-            top = rank(pool, lat, lon, cfg.radius_km, (), limit=cfg.k)
+        per_user[name] = {}
+        for u, (lat, lon) in enumerate(users):
+            top = rank(pool, lat, lon, radius_km=cfg.radius_km, limit=cfg.k)
             if not top:
                 continue
             seen = [q for q in top if (q["holdout_effort"] or 0) >= cfg.min_effort]
+            realized = sum(realized_bits(q["p_find"], q["label"], q["belief_detect"]) for q in seen)
+            per_user[name][u] = realized
             rows.append(
                 {
                     "hits": sum(q["label"] for q in seen),
                     "seen": len(seen),
                     "p_find_seen": sum(q["p_find"] for q in seen),
-                    "realized": sum(
-                        realized_bits(q["p_find"], q["label"], q["belief_detect"]) for q in seen
-                    ),
+                    "realized": realized,
                     "realized_fixed": sum(realized_bits(q["p_find"], q["label"]) for q in seen),
                     "bits": sum(
                         expected_info_gain(
@@ -179,7 +250,7 @@ def compare_rankers(records: pl.DataFrame, region: Region, cfg: CompareConfig) -
             "mean_distance_km": sum(r["distance"] for r in rows) / n if n else float("nan"),
         }
 
-    return {
+    report = {
         "region": region.slug,
         "test_year": cfg.test_year,
         "k": cfg.k,
@@ -188,6 +259,21 @@ def compare_rankers(records: pl.DataFrame, region: Region, cfg: CompareConfig) -
         "pool_sizes": {name: pool.height for name, pool in pools.items()},
         "rankers": results,
     }
+    if model is not None:
+        # Both arms rank the same candidates, so the same users have lists; pair them.
+        a, b = per_user["learned"], per_user["voi"]
+        both = sorted(a.keys() & b.keys())
+        diff, low, high = paired_bootstrap([a[u] - b[u] for u in both], bootstrap, cfg.seed)
+        learned, voi = results["learned"], results["voi"]
+        report["learned_vs_voi"] = {
+            "users": len(both),
+            "bits_per_user_difference": diff,
+            "ci95": [low, high],
+            "bootstrap": bootstrap,
+            "hit_rate_difference": learned["hit_rate"] - voi["hit_rate"],
+            "km_difference": learned["mean_distance_km"] - voi["mean_distance_km"],
+        }
+    return report
 
 
 def format_comparison(report: dict) -> str:
@@ -204,5 +290,12 @@ def format_comparison(report: dict) -> str:
             f"{r['mean_p_find']:>8.3f}{r['realized_bits']:>7.3f}{r['realized_bits_per_user']:>11.3f}"
             f"{r['predicted_bits']:>10.3f}"
             f"{r['unique_species']:>9.1f}{r['mean_distance_km']:>7.1f}"
+        )
+    if "learned_vs_voi" in report:
+        c = report["learned_vs_voi"]
+        lines.append(
+            f"learned - voi: {c['bits_per_user_difference']:+.3f} bits per user "
+            f"(95% interval {c['ci95'][0]:+.3f} to {c['ci95'][1]:+.3f}, {c['users']} users), "
+            f"hit rate {c['hit_rate_difference']:+.3f}, km {c['km_difference']:+.1f}"
         )
     return "\n".join(lines)

@@ -6,6 +6,7 @@ import argparse
 import json
 import logging
 import os
+import time
 from datetime import date
 from pathlib import Path
 
@@ -14,7 +15,7 @@ import polars as pl
 from . import learned
 from .backtest import backtest, format_backtest
 from .calibration import calibration_report, format_calibration
-from .compare_rankers import CompareConfig, compare_rankers, format_comparison
+from .compare_rankers import CompareConfig, compare_rankers, format_comparison, prepare_year
 from .detectability import (
     DetectParams,
     add_detectability,
@@ -28,6 +29,8 @@ from .inaturalist import update_grades
 from .predict import TRUSTED_TYPES, predict_p_find, train_p_find
 from .promotion import GateResult, promotion_gate
 from .quests import build_quests, write_outputs
+from .ranker import PARAMS as RANKER_PARAMS
+from .ranker import build_queries, format_ranker_test, ranker_test, train_ranker
 from .regions import get_region
 from .reports import DEFAULT_DB as REPORTS_DB
 from .reports import export_darwin_core, load_reports, targeted_detectability
@@ -93,6 +96,47 @@ def _log_evaluation(t: Tracker, report: dict, gate: GateResult) -> None:
     t.metrics(gate.metrics, "gate")
     t.tags({"gate": "pass" if gate.passed else "fail"})
     t.report(report, "report.json")
+
+
+def nightly_ranker(records: pl.DataFrame, region, label_year: int, out_dir: Path, t: Tracker):
+    """Gate the learned ranker on the latest label year L (trained on L-1, tested on
+    L), and if it passes, train on L and write `ranker.json`. If it fails, no
+    `ranker.json` is left in `out_dir`, so the API keeps the VOI ranker."""
+    path = out_dir / "ranker.json"
+    start = time.monotonic()
+    model = None
+    try:
+        setup = prepare_year(records, region, CompareConfig(test_year=label_year), ("voi",))
+        test = ranker_test(records, region, label_year, arms=("voi",), test_setup=setup)
+        gate = test.gate
+        if gate.passed:
+            model = train_ranker(build_queries(records, region, label_year, setup=setup))
+            model["gate"] = test.model["gate"]
+    except ValueError as e:
+        test = None
+        gate = GateResult(False, [f"not trained: {e}"])
+    t.params(RANKER_PARAMS, "ranker")
+    t.metrics(gate.metrics, "ranker_gate")
+    t.tags({"ranker_gate": "pass" if gate.passed else "fail"})
+    if test is not None:
+        t.metrics(test.report["rankers"].get("learned", {}), "ranker_test.learned")
+        t.metrics(test.report["rankers"]["voi"], "ranker_test.voi")
+    for note in gate.notes:
+        log.info("ranker gate note: %s", note)
+    if model is not None:
+        path.write_text(json.dumps(model, separators=(",", ":")))
+        t.params({k: v for k, v in model["trained"].items() if k != "params"}, "ranker_trained")
+        t.report(model, "ranker.json")
+        log.info("ranker gate passed %s; wrote %s", gate.metrics, path)
+    else:
+        log.warning("ranker gate failed, the API keeps the VOI ranker: %s", gate.reasons)
+        if path.exists():
+            path.unlink()
+            log.info("removed stale %s", path)
+    seconds = time.monotonic() - start
+    t.metrics({"ranker_seconds": seconds})
+    log.info("learned ranker step took %.1f s", seconds)
+    return model, gate
 
 
 def refresh(args: argparse.Namespace) -> None:
@@ -204,6 +248,12 @@ def refresh(args: argparse.Namespace) -> None:
             }
         )
         log.info("wrote %d quests to %s", quests.height, out)
+        if model and not args.no_ranker:
+            nightly_ranker(records, region, model.label_year, out_dir, t)
+        elif (out_dir / "ranker.json").exists():
+            # No p_find (or ranker switched off): the learned ranker cannot be served.
+            (out_dir / "ranker.json").unlink()
+            log.info("removed stale %s", out_dir / "ranker.json")
 
 
 def run_load(args: argparse.Namespace) -> None:
@@ -263,6 +313,32 @@ def run_compare(args: argparse.Namespace) -> None:
         t.report(report, "report.json")
     print(format_comparison(report))
     _write(report, args.out)
+
+
+def run_ranker(args: argparse.Namespace) -> None:
+    region = get_region(args.region)
+    records, path = _records(args, region)
+    year = args.test_year or int(records["year"].max())
+    t = args.tracker
+    with t.run(
+        f"gapquest/{region.slug}/ranker", f"ranker-{year}", _data_tags(region, path, records)
+    ):
+        test = ranker_test(records, region, year, unvisited=args.unvisited)
+        cfg = CompareConfig(test_year=year)
+        t.params(cfg.__dict__)
+        t.params(RANKER_PARAMS, "ranker")
+        t.params({"unvisited": args.unvisited})
+        if test.train:
+            t.params({k: v for k, v in test.train.items() if k != "params"}, "trained")
+        for name, r in test.report["rankers"].items():
+            t.metrics(r, name)
+        t.metrics(test.gate.metrics, "gate")
+        t.tags({"gate": "pass" if test.gate.passed else "fail"})
+        t.report(test.to_dict(), "report.json")
+        if test.model is not None:
+            t.report(test.model, "ranker.json")
+    print(format_ranker_test(test))
+    _write(test.to_dict(), args.out)
 
 
 def run_calibration(args: argparse.Namespace) -> None:
@@ -391,6 +467,11 @@ def main(argv: list[str] | None = None) -> None:
     r.add_argument(
         "--no-model", action="store_true", help="skip the learned p_find model (gap score only)"
     )
+    r.add_argument(
+        "--no-ranker",
+        action="store_true",
+        help="skip the learned ranker's gate and training (no ranker.json)",
+    )
     r.set_defaults(func=refresh)
     ld = sub.add_parser(
         "load", parents=[common], help="load a quest snapshot into Supabase (needs DATABASE_URL)"
@@ -423,6 +504,27 @@ def main(argv: list[str] | None = None) -> None:
     c.add_argument("--k", type=int, default=10, help="quests per person")
     c.add_argument("--out", help="write the report as JSON here")
     c.set_defaults(func=run_compare)
+    rk = sub.add_parser(
+        "ranker",
+        parents=[common],
+        help="offline test and promotion gate of the learned ranker against VOI",
+    )
+    rk.add_argument("--region", default="us-nj")
+    rk.add_argument(
+        "--records", help="records parquet (default: data/sample/<region>/records.parquet)"
+    )
+    rk.add_argument(
+        "--test-year", type=int, help="year to test on (default: latest; trains on the year before)"
+    )
+    rk.add_argument(
+        "--unvisited",
+        choices=("drop", "zero"),
+        default="drop",
+        help="training rows: revisited cells only (drop, default) or all candidates, "
+        "unvisited ones as grade 0 (zero, a variant)",
+    )
+    rk.add_argument("--out", help="write the report as JSON here")
+    rk.set_defaults(func=run_ranker)
     k = sub.add_parser(
         "calibration", parents=[common], help="test calibration of p_find on a past year"
     )

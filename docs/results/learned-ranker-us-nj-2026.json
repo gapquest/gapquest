@@ -1,0 +1,137 @@
+{
+  "region": "us-nj",
+  "test_year": 2026,
+  "k": 10,
+  "radius_km": 25.0,
+  "users": 300,
+  "pool_sizes": {
+    "weighted": 3000,
+    "voi_fixed": 3000,
+    "voi": 3000
+  },
+  "rankers": {
+    "weighted": {
+      "users_with_quests": 300,
+      "quests_in_revisited_cells": 213,
+      "hit_rate": 0.20657276995305165,
+      "mean_p_find": 0.09756954680171166,
+      "realized_bits": 0.3329240601789536,
+      "realized_bits_per_user": 0.23637608272705704,
+      "realized_bits_per_user_fixed_belief": 0.22188760194616228,
+      "predicted_bits": 0.3033135356681276,
+      "unique_species": 6.276666666666666,
+      "share_birds": 0.347,
+      "share_plants": 0.508,
+      "mean_distance_km": 4.86598
+    },
+    "voi_fixed": {
+      "users_with_quests": 300,
+      "quests_in_revisited_cells": 685,
+      "hit_rate": 0.13722627737226278,
+      "mean_p_find": 0.1344604532829784,
+      "realized_bits": 0.3479894993818328,
+      "realized_bits_per_user": 0.7945760235885183,
+      "realized_bits_per_user_fixed_belief": 0.6854469245295775,
+      "predicted_bits": 0.35826668886983054,
+      "unique_species": 9.973333333333333,
+      "share_birds": 0.45366666666666666,
+      "share_plants": 0.37233333333333335,
+      "mean_distance_km": 3.342973333333333
+    },
+    "voi": {
+      "users_with_quests": 300,
+      "quests_in_revisited_cells": 557,
+      "hit_rate": 0.15978456014362658,
+      "mean_p_find": 0.14518608006524725,
+      "realized_bits": 0.3910774763552734,
+      "realized_bits_per_user": 0.7261005144329576,
+      "realized_bits_per_user_fixed_belief": 0.5405377705210292,
+      "predicted_bits": 0.38748663324755833,
+      "unique_species": 9.916666666666666,
+      "share_birds": 0.3343333333333333,
+      "share_plants": 0.49600000000000005,
+      "mean_distance_km": 3.9852966666666663
+    },
+    "learned": {
+      "users_with_quests": 300,
+      "quests_in_revisited_cells": 411,
+      "hit_rate": 0.043795620437956206,
+      "mean_p_find": 0.13045425938772878,
+      "realized_bits": 0.3732037591389256,
+      "realized_bits_per_user": 0.5112891500203282,
+      "realized_bits_per_user_fixed_belief": 0.32577799868981133,
+      "predicted_bits": 0.41891916731751805,
+      "unique_species": 7.54,
+      "share_birds": 0.303,
+      "share_plants": 0.5289999999999999,
+      "mean_distance_km": 9.296806666666667
+    }
+  },
+  "learned_vs_voi": {
+    "users": 300,
+    "bits_per_user_difference": -0.21481136441262957,
+    "ci95": [
+      -0.30296971737409284,
+      -0.1220897754151927
+    ],
+    "bootstrap": 1000,
+    "hit_rate_difference": -0.11598893970567037,
+    "km_difference": 5.31151
+  },
+  "train": {
+    "region": "us-nj",
+    "label_year": 2025,
+    "queries": 282,
+    "rows": 3312,
+    "users": 300,
+    "dropped_queries": 18,
+    "candidates_per_query": 100,
+    "unvisited_candidates": "drop",
+    "grade_cuts_bits": [
+      0.3293,
+      0.3615,
+      0.3766,
+      0.4265
+    ],
+    "grade_counts": [
+      658,
+      657,
+      665,
+      637,
+      695
+    ],
+    "params": {
+      "objective": "lambdarank",
+      "num_leaves": 15,
+      "min_data_in_leaf": 20,
+      "learning_rate": 0.05,
+      "feature_fraction": 0.9,
+      "lambda_l2": 1.0,
+      "deterministic": true,
+      "force_row_wise": true,
+      "seed": 7,
+      "num_threads": 1,
+      "verbose": -1
+    },
+    "rounds": 200
+  },
+  "gate": {
+    "passed": false,
+    "reasons": [
+      "learned ranker does not beat VOI: -0.215 bits per user, 95% interval starts at -0.303"
+    ],
+    "metrics": {
+      "bits_per_user_difference": -0.21481136441262957,
+      "bits_per_user_ci_low": -0.30296971737409284,
+      "bits_per_user_ci_high": -0.1220897754151927,
+      "learned_bits_per_user": 0.5112891500203282,
+      "voi_bits_per_user": 0.7261005144329576,
+      "hit_rate_difference": -0.11598893970567037,
+      "km_difference": 5.31151
+    },
+    "notes": [
+      "hit rate learned - VOI: -0.116",
+      "mean distance learned - VOI: +5.3 km"
+    ]
+  }
+}

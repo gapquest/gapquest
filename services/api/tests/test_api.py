@@ -324,3 +324,124 @@ def test_old_reports_file_gains_the_inaturalist_columns(tmp_path):
     assert store.get("r1")["inat_observation_id"] is None
     store.link_observation("r1", 42)
     assert store.get("r1")["inat_observation_id"] == 42
+
+
+# Learned ranker ------------------------------------------------------------
+
+
+def _stump(feature: int, threshold: float, left: float, right: float) -> dict:
+    """One LightGBM tree in Booster.dump_model() form: a single "<=" split."""
+    return {
+        "tree_index": 0,
+        "tree_structure": {
+            "split_feature": feature,
+            "threshold": threshold,
+            "decision_type": "<=",
+            "default_left": True,
+            "missing_type": "None",
+            "left_child": {"leaf_value": left},
+            "right_child": {"leaf_value": right},
+        },
+    }
+
+
+def ranker_model(passed: bool = True) -> dict:
+    """A hand-made model: the lower p_find, the higher the score (one point per
+    threshold at or above it), so it orders quests by p_find ascending."""
+    from gapquest_ml import FEATURES
+
+    p_find = FEATURES.index("p_find")
+    return {
+        "format": "gapquest-ranker/1",
+        "features": list(FEATURES),
+        "lightgbm": {"tree_info": [_stump(p_find, t, 1.0, 0.0) for t in (0.05, 0.1, 0.15, 0.2)]},
+        "trained": {"region": "us-nj"},
+        "gate": {"passed": passed},
+    }
+
+
+def _learned_client(tmp_path, model=None):
+    """A snapshot with p_find (0.02 .. 0.22), and `model` as ranker.json beside it."""
+    data = json.loads(json.dumps(QUESTS))
+    for i, q in enumerate(data["quests"]):
+        q["p_find"] = 0.22 - 0.05 * i  # VOI likes high p_find; the model likes it low
+        q["p_detect"] = 0.6
+        q["info_gain"] = 0.3
+    folder = tmp_path / "snap"
+    folder.mkdir()
+    (folder / "quests.json").write_text(json.dumps(data))
+    if model is not None:
+        text = model if isinstance(model, str) else json.dumps(model)
+        (folder / "ranker.json").write_text(text)
+    store = JsonQuestStore(folder / "quests.json")
+    app.dependency_overrides[get_store] = lambda: store
+    return TestClient(app)
+
+
+AT = {"lat": 40.02, "lon": -74.5}
+BY_P_FIND = [f"us-nj:1:{i}:{i}" for i in (4, 3, 2, 1, 0)]  # p_find ascending
+
+
+def test_learned_ranker_is_default_when_it_passed_its_gate(tmp_path, event_store):
+    c = _learned_client(tmp_path, ranker_model())
+    body = c.get("/v1/quests", params={**AT, "client_id": "install-0001"}).json()
+    assert body["ranker"] == "learned"
+    assert [q["id"] for q in body["quests"]] == BY_P_FIND
+    assert all(q["why"] in ("near", "taste", "value") for q in body["quests"])
+    assert all(q["p_present"] is not None and q["info_gain"] for q in body["quests"])
+    scores = [q["score"] for q in body["quests"]]
+    assert scores == sorted(scores, reverse=True) and scores[0] == 1.0
+    assert {e["ranker"] for e in event_store.all()} == {"learned"}
+    # Asking for it by name gives the same; the formula is still there on request.
+    assert c.get("/v1/quests", params={**AT, "ranker": "learned"}).json()["ranker"] == "learned"
+    voi = c.get("/v1/quests", params={**AT, "ranker": "voi"}).json()
+    assert voi["ranker"] == "voi" and [q["id"] for q in voi["quests"]] != BY_P_FIND
+    weighted = c.get("/v1/quests", params={**AT, "ranker": "weighted"}).json()
+    assert weighted["ranker"] == "weighted"
+    assert all(q["why"] for r in (voi, weighted) for q in r["quests"])
+
+
+@pytest.mark.parametrize(
+    "model",
+    [
+        None,  # no ranker.json
+        "failed gate",
+        {**ranker_model(), "format": "something-else/1"},
+        {**ranker_model(), "features": ["p_find"]},
+        {**ranker_model(), "lightgbm": {}},
+        "{not json",
+    ],
+    ids=["missing", "failed-gate", "format", "features", "no-trees", "not-json"],
+)
+def test_without_a_usable_model_learned_falls_back_to_voi(tmp_path, event_store, model):
+    if model == "failed gate":
+        model = ranker_model(passed=False)
+    c = _learned_client(tmp_path, model)
+    for params in (AT, {**AT, "ranker": "learned"}):
+        body = c.get("/v1/quests", params={**params, "client_id": "install-0001"}).json()
+        assert body["ranker"] == "voi" and body["count"] == 5
+        assert all(q["why"] for q in body["quests"])
+    assert {e["ranker"] for e in event_store.all()} == {"voi"}
+
+
+def test_learned_without_p_find_falls_back_to_weighted(tmp_path, client):
+    (tmp_path / "ranker.json").write_text(json.dumps(ranker_model()))
+    store = JsonQuestStore(tmp_path / "quests.json")  # QUESTS: no p_find
+    assert store.ranker() is not None
+    app.dependency_overrides[get_store] = lambda: store
+    for params in (AT, {**AT, "ranker": "learned"}):
+        assert client.get("/v1/quests", params=params).json()["ranker"] == "weighted"
+
+
+def test_ranker_that_fails_while_ranking_falls_back_to_voi(tmp_path):
+    model = ranker_model()
+    # A split type the evaluator cannot read, on a branch the load check does not visit.
+    model["lightgbm"]["tree_info"][0]["tree_structure"]["right_child"] = {
+        "split_feature": 0,
+        "threshold": 0.5,
+        "decision_type": "==",
+        "left_child": {"leaf_value": 0.0},
+        "right_child": {"leaf_value": 0.0},
+    }
+    c = _learned_client(tmp_path, model)
+    assert c.get("/v1/quests", params=AT).json()["ranker"] == "voi"

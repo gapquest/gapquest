@@ -35,6 +35,9 @@ def _row(year, **over):
         "weighted_species": 6.0,
         "weighted_hit_rate": 0.2,
         "voi_hit_rate": 0.1,
+        "learned_minus_voi_bits": 0.05,
+        "learned_minus_voi_ci_low": -0.01,
+        "learned_hit_rate": 0.12,
     }
     return row | over
 
@@ -48,6 +51,9 @@ def test_summarise_counts_years_each_claim_held():
     assert claims["voi_teaches_more"]["years_held"] == 2
     assert claims["calibration_keeps_top_apart"]["years_held"] == 2
     assert claims["isotonic_ties_top"]["years_held"] == 2
+    assert claims["learned_ranker_teaches_more"]["years_held"] == 0
+    assert claims["learned_ranker_ahead"]["years_held"] == 2
+    assert claims["learned_ranker_found_more"]["held_in"] == [2024]
 
 
 def test_backtest_runs_end_to_end():

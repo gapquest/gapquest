@@ -1,0 +1,137 @@
+{
+  "region": "us-ma",
+  "test_year": 2026,
+  "k": 10,
+  "radius_km": 25.0,
+  "users": 300,
+  "pool_sizes": {
+    "weighted": 3000,
+    "voi_fixed": 3000,
+    "voi": 3000
+  },
+  "rankers": {
+    "weighted": {
+      "users_with_quests": 300,
+      "quests_in_revisited_cells": 391,
+      "hit_rate": 0.2531969309462916,
+      "mean_p_find": 0.057091056685446916,
+      "realized_bits": 0.2526844817921241,
+      "realized_bits_per_user": 0.3293321079357351,
+      "realized_bits_per_user_fixed_belief": 0.3183746418076658,
+      "predicted_bits": 0.1964379762168755,
+      "unique_species": 6.476666666666667,
+      "share_birds": 0.5716666666666667,
+      "share_plants": 0.2593333333333333,
+      "mean_distance_km": 4.38075
+    },
+    "voi_fixed": {
+      "users_with_quests": 300,
+      "quests_in_revisited_cells": 543,
+      "hit_rate": 0.14548802946593,
+      "mean_p_find": 0.10511596717214483,
+      "realized_bits": 0.32139758865591767,
+      "realized_bits_per_user": 0.5817296354672109,
+      "realized_bits_per_user_fixed_belief": 0.5318657640506123,
+      "predicted_bits": 0.2960009701138437,
+      "unique_species": 9.98,
+      "share_birds": 0.6243333333333334,
+      "share_plants": 0.30866666666666664,
+      "mean_distance_km": 2.985
+    },
+    "voi": {
+      "users_with_quests": 300,
+      "quests_in_revisited_cells": 352,
+      "hit_rate": 0.10227272727272728,
+      "mean_p_find": 0.10151723352480424,
+      "realized_bits": 0.3394416757302218,
+      "realized_bits_per_user": 0.3982782328567936,
+      "realized_bits_per_user_fixed_belief": 0.3128969041444633,
+      "predicted_bits": 0.33538330164016883,
+      "unique_species": 9.966666666666667,
+      "share_birds": 0.49833333333333335,
+      "share_plants": 0.44,
+      "mean_distance_km": 3.5792699999999997
+    },
+    "learned": {
+      "users_with_quests": 300,
+      "quests_in_revisited_cells": 110,
+      "hit_rate": 0.0,
+      "mean_p_find": 0.0872923643104592,
+      "realized_bits": 0.32790125057761493,
+      "realized_bits_per_user": 0.12023045854512548,
+      "realized_bits_per_user_fixed_belief": 0.07741425004728553,
+      "predicted_bits": 0.34212015084978126,
+      "unique_species": 8.286666666666667,
+      "share_birds": 0.163,
+      "share_plants": 0.7136666666666667,
+      "mean_distance_km": 10.159493333333334
+    }
+  },
+  "learned_vs_voi": {
+    "users": 300,
+    "bits_per_user_difference": -0.27804777431166805,
+    "ci95": [
+      -0.32908418426046887,
+      -0.2254147126305158
+    ],
+    "bootstrap": 1000,
+    "hit_rate_difference": -0.10227272727272728,
+    "km_difference": 6.580223333333334
+  },
+  "train": {
+    "region": "us-ma",
+    "label_year": 2025,
+    "queries": 189,
+    "rows": 1863,
+    "users": 300,
+    "dropped_queries": 111,
+    "candidates_per_query": 100,
+    "unvisited_candidates": "drop",
+    "grade_cuts_bits": [
+      0.3338,
+      0.3773,
+      0.4015,
+      0.4536
+    ],
+    "grade_counts": [
+      364,
+      356,
+      380,
+      385,
+      378
+    ],
+    "params": {
+      "objective": "lambdarank",
+      "num_leaves": 15,
+      "min_data_in_leaf": 20,
+      "learning_rate": 0.05,
+      "feature_fraction": 0.9,
+      "lambda_l2": 1.0,
+      "deterministic": true,
+      "force_row_wise": true,
+      "seed": 7,
+      "num_threads": 1,
+      "verbose": -1
+    },
+    "rounds": 200
+  },
+  "gate": {
+    "passed": false,
+    "reasons": [
+      "learned ranker does not beat VOI: -0.278 bits per user, 95% interval starts at -0.329"
+    ],
+    "metrics": {
+      "bits_per_user_difference": -0.27804777431166805,
+      "bits_per_user_ci_low": -0.32908418426046887,
+      "bits_per_user_ci_high": -0.2254147126305158,
+      "learned_bits_per_user": 0.12023045854512548,
+      "voi_bits_per_user": 0.3982782328567936,
+      "hit_rate_difference": -0.10227272727272728,
+      "km_difference": 6.580223333333334
+    },
+    "notes": [
+      "hit rate learned - VOI: -0.102",
+      "mean distance learned - VOI: +6.6 km"
+    ]
+  }
+}

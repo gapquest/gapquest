@@ -50,17 +50,17 @@ def p_go(distance_km: float, favourite: bool, w: VoiWeights) -> float:
     return min(1.0, p * (w.taste_boost if favourite else 1.0))
 
 
-def rank_quests_voi(
+def voi_candidates(
     quests: Iterable[Mapping[str, Any]],
     lat: float,
     lon: float,
     radius_km: float = 25.0,
     favourite_groups: Iterable[str] = (),
     weights: VoiWeights | None = None,
-    limit: int = 50,
 ) -> list[dict[str, Any]]:
-    """Best `limit` quests within `radius_km` by value of information. Quests need
-    `p_find`. Adds `distance_km`, `p_present`, `info_gain`, `p_go`, `score`, `why`."""
+    """Every quest within `radius_km`, scored by value of information but not yet
+    ordered. Adds `distance_km`, `favourite`, `p_present`, `info_gain`, `p_go`,
+    `voi_value` (P(go) x gain) and `why`. Quests need `p_find`."""
     w = weights or VoiWeights()
     favs = set(favourite_groups)
     pool: list[dict[str, Any]] = []
@@ -79,10 +79,11 @@ def rank_quests_voi(
             {
                 **q,
                 "distance_km": round(d, 2),
+                "favourite": fav,
                 "p_present": round(p_present, 4),
                 "info_gain": round(gain, 4),
                 "p_go": round(go, 4),
-                "_value": go * gain,
+                "voi_value": go * gain,
                 "why": "taste" if fav else "near",
             }
         )
@@ -90,17 +91,44 @@ def rank_quests_voi(
     for q in pool:
         if best_gain > 0 and q["info_gain"] >= 0.6 * best_gain:
             q["why"] = "value"
+    return pool
 
-    # Greedy diversity: repeated species are worth less each time.
+
+def diversify(
+    pool: list[dict[str, Any]], value_key: str, decay: float, limit: int
+) -> list[dict[str, Any]]:
+    """Greedy diversity: each extra quest for a species already picked is worth
+    `decay` times less. `value_key` must hold a value >= 0. Sets `score`."""
+    pool = list(pool)
     picked: list[dict[str, Any]] = []
     seen: Counter[int] = Counter()
     while pool and len(picked) < limit:
         best = max(
             range(len(pool)),
-            key=lambda i: pool[i]["_value"] * w.same_species_decay ** seen[pool[i]["species_key"]],
+            key=lambda i: pool[i][value_key] * decay ** seen[pool[i]["species_key"]],
         )
         q = pool.pop(best)
-        q["score"] = round(q.pop("_value") * w.same_species_decay ** seen[q["species_key"]], 5)
+        q["score"] = round(q[value_key] * decay ** seen[q["species_key"]], 5)
         seen[q["species_key"]] += 1
         picked.append(q)
+    return picked
+
+
+def rank_quests_voi(
+    quests: Iterable[Mapping[str, Any]],
+    lat: float,
+    lon: float,
+    radius_km: float = 25.0,
+    favourite_groups: Iterable[str] = (),
+    weights: VoiWeights | None = None,
+    limit: int = 50,
+) -> list[dict[str, Any]]:
+    """Best `limit` quests within `radius_km` by value of information. Quests need
+    `p_find`. Adds `distance_km`, `p_present`, `info_gain`, `p_go`, `score`, `why`."""
+    w = weights or VoiWeights()
+    pool = voi_candidates(quests, lat, lon, radius_km, favourite_groups, w)
+    picked = diversify(pool, "voi_value", w.same_species_decay, limit)
+    for q in picked:  # keep the response as it was
+        q.pop("voi_value")
+        q.pop("favourite")
     return picked
