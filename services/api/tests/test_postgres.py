@@ -252,3 +252,35 @@ def test_row_level_security(pool, loaded):
                     )
         finally:
             db.execute("delete from auth.users where id = any(%s::uuid[])", ([me, other],))
+
+
+def test_find_completed_with_inaturalist_on_postgres(client, pool):
+    q = client.get("/v1/quests", params={"lat": 10.2, "lon": 10.2}).json()["quests"][0]
+    body = {"quest_id": q["id"], "outcome": "found", "minutes": 5, "client_id": "qa-install-4"}
+    found = client.post("/v1/reports", json={**body, "lat": q["lat"], "lon": q["lon"]}).json()
+    link = {"client_id": "qa-install-4", "inat_observation_id": 987654321}
+    assert client.post(f"/v1/reports/{found['id']}/observation", json=link).status_code == 200
+    bad = client.post("/v1/reports/not-a-uuid/observation", json=link)
+    assert bad.status_code == 404
+
+    body2 = {**body, "client_id": "qa-install-5"}
+    other = client.post("/v1/reports", json=body2).json()
+    taken = {**link, "client_id": "qa-install-5"}
+    assert client.post(f"/v1/reports/{other['id']}/observation", json=taken).status_code == 409
+
+    with pool.connection() as db:
+        row = db.execute(
+            "select inat_observation_id from public.search_reports where id = %s",
+            (found["id"],),
+        ).fetchone()
+        events = db.execute(
+            "select event from public.quest_events where region = %s and event = 'uploaded'",
+            (SLUG,),
+        ).fetchall()
+    assert row["inat_observation_id"] == 987654321 and len(events) == 1
+    from gapquest_jobs.inaturalist import update_grades
+    from gapquest_jobs.reports import load_reports
+
+    update_grades(URL, fetch=lambda ids: {987654321: "research"} if 987654321 in ids else {})
+    mine = load_reports(URL).filter(id=found["id"]).row(0, named=True)
+    assert mine["inat_quality_grade"] == "research"

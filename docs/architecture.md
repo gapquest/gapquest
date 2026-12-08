@@ -82,7 +82,7 @@ Solid lines exist in this first slice; dotted lines are the next milestones.
 
 1. Done: job output loaded into Supabase; `PostgresQuestStore` with PostGIS radius
    queries; sign-in (Supabase Auth) and favourite taxa; event logging.
-2. Quest completion via iNaturalist upload.
+2. Done: quest completion via iNaturalist upload (see [inaturalist.md](inaturalist.md)).
 3. Done: hold-out evaluation of the gap model (see [gap-scoring.md](gap-scoring.md)).
 4. LightGBM ranker trained on quest outcomes, tracked in MLflow.
 5. AI features: image embeddings for "similar species", pgvector quest matching,

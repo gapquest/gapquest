@@ -52,20 +52,35 @@ create table if not exists reports (
     minutes     integer not null check (minutes between 1 and 600),
     distance_m  integer,
     on_site     integer not null,
-    client_id   text not null
+    client_id   text not null,
+    inat_observation_id integer,
+    inat_quality_grade  text,
+    inat_checked_at     text
 );
 create index if not exists reports_quest on reports (quest_id);
 """
+# Columns added after the first release, for SQLite files made before them.
+LATER_COLUMNS = {
+    "inat_observation_id": "integer",
+    "inat_quality_grade": "text",
+    "inat_checked_at": "text",
+}
 
 
 class DuplicateReport(Exception):
     """The same person already reported this quest within the last hour."""
 
 
+class ObservationTaken(Exception):
+    """That iNaturalist observation already completes another report."""
+
+
 class ReportStore(Protocol):
     def add(self, report: dict[str, Any]) -> dict[str, Any]: ...
     def by_quest(self, quest_ids: Iterable[str] | None = None) -> dict[str, dict[str, int]]: ...
     def all(self) -> list[dict[str, Any]]: ...
+    def get(self, report_id: str) -> dict[str, Any] | None: ...
+    def link_observation(self, report_id: str, observation_id: int) -> None: ...
 
 
 def _tally(rows: Iterable[Any]) -> dict[str, dict[str, int]]:
@@ -82,6 +97,10 @@ class SqliteReportStore:
         self._lock = threading.Lock()
         with self._connect() as db:
             db.executescript(SCHEMA)
+            have = {r["name"] for r in db.execute("pragma table_info(reports)")}
+            for col, kind in LATER_COLUMNS.items():
+                if col not in have:
+                    db.execute(f"alter table reports add column {col} {kind}")
 
     def _connect(self) -> sqlite3.Connection:
         db = sqlite3.connect(self.path)
@@ -120,6 +139,31 @@ class SqliteReportStore:
     def all(self) -> list[dict[str, Any]]:
         with self._connect() as db:
             return [dict(r) for r in db.execute("select * from reports order by created_at")]
+
+    def get(self, report_id: str) -> dict[str, Any] | None:
+        with self._connect() as db:
+            row = db.execute("select * from reports where id = ?", (report_id,)).fetchone()
+        return dict(row) if row else None
+
+    def link_observation(self, report_id: str, observation_id: int) -> None:
+        with self._lock, self._connect() as db:
+            taken = db.execute(
+                "select 1 from reports where inat_observation_id = ? and id != ?",
+                (observation_id, report_id),
+            ).fetchone()
+            if taken:
+                raise ObservationTaken(str(observation_id))
+            db.execute(
+                "update reports set inat_observation_id = ? where id = ?",
+                (observation_id, report_id),
+            )
+
+
+_PG_REPORT_SQL = (
+    "select id::text as id, created_at, quest_id, region, species_key, cx, cy, outcome, "
+    "minutes, distance_m, on_site, client_id, inat_observation_id, inat_quality_grade, "
+    "inat_checked_at from public.search_reports"
+)
 
 
 class PostgresReportStore:
@@ -167,11 +211,27 @@ class PostgresReportStore:
 
     def all(self) -> list[dict[str, Any]]:
         with self._pool.connection() as db:
-            return db.execute(
-                "select id::text as id, created_at, quest_id, region, species_key, cx, cy, "
-                "outcome, minutes, distance_m, on_site, client_id "
-                "from public.search_reports order by created_at"
-            ).fetchall()
+            return db.execute(_PG_REPORT_SQL + " order by created_at").fetchall()
+
+    def get(self, report_id: str) -> dict[str, Any] | None:
+        try:
+            uuid.UUID(report_id)
+        except ValueError:
+            return None
+        with self._pool.connection() as db:
+            return db.execute(_PG_REPORT_SQL + " where id = %s", (report_id,)).fetchone()
+
+    def link_observation(self, report_id: str, observation_id: int) -> None:
+        import psycopg
+
+        try:
+            with self._pool.connection() as db:
+                db.execute(
+                    "update public.search_reports set inat_observation_id = %s where id = %s",
+                    (observation_id, report_id),
+                )
+        except psycopg.errors.UniqueViolation:
+            raise ObservationTaken(str(observation_id)) from None
 
 
 @lru_cache(maxsize=1)

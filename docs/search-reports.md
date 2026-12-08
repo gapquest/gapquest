@@ -18,7 +18,8 @@ a quest is a targeted search, so its outcome is a clean presence or absence.
    away are saved but change nothing.
 2. **The quest changes at once.**
    * *Found it:* the gap is filled, so the quest leaves everyone's list. The app
-     asks the person to add their photo to iNaturalist, which reaches GBIF.
+     asks the person to add their photo to iNaturalist, which reaches GBIF
+     ([inaturalist.md](inaturalist.md)).
    * *Searched, not found:* the chance that the species lives there drops, using
      the same Bayes rule the ranking already assumes:
 

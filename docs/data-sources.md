@@ -14,4 +14,6 @@
 * Published analyses must cite GBIF with a download DOI. The production pipeline will
   switch from the paged search API to the GBIF download API, which issues one.
 * Sightings that GapQuest users make are uploaded to iNaturalist under the user's own
-  account and licence choice, so they flow back to GBIF and the science community.
+  account and licence choice, so they flow back to GBIF and the science community
+  ([inaturalist.md](inaturalist.md)). GapQuest's own Darwin Core export leaves these
+  finds out, so they are not shared twice.

@@ -2,7 +2,8 @@ name: Data refresh
 
 # Pulls fresh GBIF records for each region, checks them, recomputes gap scores and
 # quests, loads them into Supabase (when the DATABASE_URL secret is set) and
-# uploads them as a build artifact.
+# uploads them as a build artifact. It also looks up the quality grade of finds
+# that were added to iNaturalist.
 on:
   schedule:
     - cron: "17 6 * * *" # daily, 06:17 UTC
@@ -56,3 +57,23 @@ jobs:
             data/processed/${{ matrix.region }}/quests.json
             data/processed/${{ matrix.region }}/cells.parquet
           retention-days: 30
+
+  inaturalist:
+    # Follows finds added to iNaturalist until the community confirms them.
+    # Needs the reports in Supabase, so it runs only when DATABASE_URL is set.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+    steps:
+      - uses: actions/checkout@v4
+        if: env.DATABASE_URL != ''
+      - uses: astral-sh/setup-uv@v6
+        if: env.DATABASE_URL != ''
+        with:
+          python-version: "3.12"
+      - if: env.DATABASE_URL != ''
+        run: uv sync --locked
+      - name: Update iNaturalist quality grades
+        if: env.DATABASE_URL != ''
+        run: uv run gapquest-jobs inat-status

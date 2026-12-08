@@ -1,8 +1,10 @@
-/** "Found it" / "Searched, not found" for the selected quest. */
+/** "Found it" / "Searched, not found" for the selected quest. After a find, offers
+ * to add a photo to iNaturalist. */
 import { useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { API_URL } from "../lib/api";
+import type { Where } from "../lib/inaturalist";
 import { getCurrentLatLon } from "../lib/location";
 import {
   MINUTE_OPTIONS,
@@ -11,18 +13,22 @@ import {
   sendReport,
 } from "../lib/reports";
 import { CLIENT_ID } from "../lib/session";
+import type { Quest } from "../lib/types";
 import { colors, radius } from "../theme";
+import { InatUpload } from "./InatUpload";
 
 interface Props {
-  questId: string;
+  quest: Quest;
   /** Called after a report the API counted, so the list can refresh. */
   onCounted: () => void;
 }
 
-export function ReportPanel({ questId, onCounted }: Props) {
+export function ReportPanel({ quest, onCounted }: Props) {
   const [outcome, setOutcome] = useState<ReportOutcome | null>(null);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<string | null>(null);
+  // After a find: the report to complete on iNaturalist, and where it was found.
+  const [find, setFind] = useState<{ reportId: string; where: Where | null } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const send = async (minutes: number) => {
@@ -33,11 +39,15 @@ export function ReportPanel({ questId, onCounted }: Props) {
       const where = await getCurrentLatLon();
       const r = await sendReport(
         API_URL,
-        { quest_id: questId, outcome, minutes, client_id: CLIENT_ID },
+        { quest_id: quest.id, outcome, minutes, client_id: CLIENT_ID },
         where,
       );
       setResult(reportSummary(r));
-      if (r.counted) onCounted();
+      if (outcome === "found") {
+        // A counted find removes the quest from the list, so refresh only once the
+        // person is done with the iNaturalist step.
+        setFind({ reportId: r.id, where });
+      } else if (r.counted) onCounted();
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -45,7 +55,24 @@ export function ReportPanel({ questId, onCounted }: Props) {
     }
   };
 
-  if (result) return <Text style={styles.result}>{result}</Text>;
+  if (result) {
+    return (
+      <View>
+        <Text style={styles.result}>{result}</Text>
+        {find ? (
+          <InatUpload
+            quest={quest}
+            reportId={find.reportId}
+            where={find.where}
+            onDone={() => {
+              setFind(null);
+              onCounted();
+            }}
+          />
+        ) : null}
+      </View>
+    );
+  }
 
   return (
     <View style={styles.box}>

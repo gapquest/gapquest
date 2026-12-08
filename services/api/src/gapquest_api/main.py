@@ -14,7 +14,13 @@ from gapquest_ml.voi import posterior_after_miss, presence_from_find
 from pydantic import BaseModel, Field
 
 from .events import EventStore, get_event_store
-from .reports import ON_SITE_KM, DuplicateReport, ReportStore, get_report_store
+from .reports import (
+    ON_SITE_KM,
+    DuplicateReport,
+    ObservationTaken,
+    ReportStore,
+    get_report_store,
+)
 from .store import QuestStore, get_store
 
 app = FastAPI(
@@ -96,6 +102,17 @@ class QuestList(BaseModel):
     # impressions under this id, and the app sends it back with later events.
     list_id: str | None = None
     quests: list[RankedQuest]
+
+
+class ObservationIn(BaseModel):
+    client_id: str = Field(pattern=CLIENT_ID, description="the id the report was sent with")
+    inat_observation_id: int = Field(gt=0, lt=10**12)
+
+
+class ObservationOut(BaseModel):
+    report_id: str
+    inat_observation_id: int
+    url: str
 
 
 class EventIn(BaseModel):
@@ -301,3 +318,44 @@ def add_events(body: EventsIn, store: Store, events: Events) -> EventsOut:
         ]
     )
     return EventsOut(saved=saved)
+
+
+@app.post("/v1/reports/{report_id}/observation", response_model=ObservationOut)
+def link_observation(
+    report_id: str, body: ObservationIn, reports: Reports, events: Events
+) -> ObservationOut:
+    """Complete a "found it" report with the iNaturalist observation the app uploaded.
+
+    The app uploads the photo to the person's own iNaturalist account itself; only
+    the observation id comes here. The nightly job then follows it to research grade."""
+    report = reports.get(report_id)
+    # The same random id the report was sent with: only that app session may link it.
+    if report is None or report["client_id"] != body.client_id:
+        raise HTTPException(status_code=404, detail="report not found")
+    if report["outcome"] != "found":
+        raise HTTPException(status_code=409, detail="only a find can be added to iNaturalist")
+    linked = report.get("inat_observation_id")
+    if linked and linked != body.inat_observation_id:
+        raise HTTPException(status_code=409, detail="this find already has an observation")
+    try:
+        reports.link_observation(report_id, body.inat_observation_id)
+    except ObservationTaken:
+        raise HTTPException(
+            status_code=409, detail="that observation already completes another find"
+        ) from None
+    if not linked:
+        events.add_many(
+            [
+                {
+                    "client_id": body.client_id,
+                    "event": "uploaded",
+                    "quest_id": report["quest_id"],
+                    "region": report["region"],
+                }
+            ]
+        )
+    return ObservationOut(
+        report_id=report_id,
+        inat_observation_id=body.inat_observation_id,
+        url=f"https://www.inaturalist.org/observations/{body.inat_observation_id}",
+    )

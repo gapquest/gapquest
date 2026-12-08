@@ -11,7 +11,9 @@ Two uses:
   so a handful of reports moves it only a little.
 * `export_darwin_core`: reports as presence/absence records in Darwin Core terms,
   ready to share with GBIF. Locations are the 1 km cell centre (generalised, with
-  the matching uncertainty), never a person's position.
+  the matching uncertainty), never a person's position. Finds that were added to
+  iNaturalist are left out: they reach GBIF through iNaturalist, with the photo,
+  once the community confirms them, and sharing them twice would count them twice.
 
 Reports are read from Supabase Postgres (`public.search_reports`) when given a
 `postgres://` URL (the CLI uses `DATABASE_URL` when it is set), else from the
@@ -51,6 +53,8 @@ def load_reports(path: str | Path = DEFAULT_DB) -> pl.DataFrame:
         "distance_m": pl.Int64,
         "on_site": pl.Int64,
         "client_id": pl.Utf8,
+        "inat_observation_id": pl.Int64,
+        "inat_quality_grade": pl.Utf8,
     }
     if is_database_url(path):
         import psycopg
@@ -58,13 +62,17 @@ def load_reports(path: str | Path = DEFAULT_DB) -> pl.DataFrame:
         with psycopg.connect(str(path), prepare_threshold=None) as db:
             rows = db.execute(
                 "select id::text, created_at::text, quest_id, region, species_key, cx, cy, "
-                "outcome, minutes, distance_m, on_site::int, client_id from public.search_reports"
+                "outcome, minutes, distance_m, on_site::int, client_id, inat_observation_id, "
+                "inat_quality_grade from public.search_reports"
             ).fetchall()
         return pl.DataFrame(rows, schema=cols, orient="row")
     if not Path(path).exists():
         return pl.DataFrame(schema=cols)
     with sqlite3.connect(path) as db:
-        rows = db.execute(f"select {', '.join(cols)} from reports").fetchall()
+        # Files written before a column was added lack it: read it as empty.
+        have = {r[1] for r in db.execute("pragma table_info(reports)")}
+        select = ", ".join(c if c in have else f"null as {c}" for c in cols)
+        rows = db.execute(f"select {select} from reports").fetchall()
     return pl.DataFrame(rows, schema=cols, orient="row")
 
 
@@ -103,13 +111,14 @@ def targeted_detectability(
 def export_darwin_core(
     reports: pl.DataFrame, quests: pl.DataFrame, lat0: float, cell_km: float = 1.0
 ) -> pl.DataFrame:
-    """On-site reports as Darwin Core occurrence rows (present / absent)."""
+    """On-site reports as Darwin Core occurrence rows (present / absent). Finds
+    added to iNaturalist are left out: they reach GBIF from there."""
     names = quests.select(pl.col("species_key").cast(pl.Int64), "scientific_name").unique(
         "species_key"
     )
-    on_site = cell_centroids(reports.filter(pl.col("on_site") == 1), lat0, cell_km).join(
-        names, on="species_key", how="left"
-    )
+    shared = (pl.col("outcome") == "found") & pl.col("inat_observation_id").is_not_null()
+    keep = reports.filter((pl.col("on_site") == 1) & ~shared)
+    on_site = cell_centroids(keep, lat0, cell_km).join(names, on="species_key", how="left")
     return on_site.select(
         pl.format("gapquest:report:{}", "id").alias("occurrenceID"),
         pl.lit("HumanObservation").alias("basisOfRecord"),
