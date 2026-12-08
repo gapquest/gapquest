@@ -7,10 +7,12 @@ import os
 import re
 import uuid
 from collections.abc import Sequence
+from pathlib import Path
 from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 from gapquest_ml import (
     TYPICAL_DETECT,
     haversine_km,
@@ -396,3 +398,36 @@ def link_observation(
         inat_observation_id=body.inat_observation_id,
         url=f"https://www.inaturalist.org/observations/{body.inat_observation_id}",
     )
+
+
+# --- The web app -------------------------------------------------------------------
+# In production the same server also serves the web app (`npx expo export -p web`),
+# so the app and the API share one address. GAPQUEST_WEB_DIR points at that build.
+# Declared last, so every API route above wins.
+
+WEB_DIR = os.environ.get("GAPQUEST_WEB_DIR")
+
+
+def _web_file(path: str) -> Path | None:
+    """The build file for a URL path, or None. Never leaves WEB_DIR."""
+    if not WEB_DIR:
+        return None
+    root = Path(WEB_DIR).resolve()
+    target = (root / path).resolve()
+    if target.is_relative_to(root) and target.is_file():
+        return target
+    return None
+
+
+@app.get("/{path:path}", include_in_schema=False)
+def web_app(path: str) -> FileResponse:
+    """A file from the web build, or its index.html for app routes such as
+    /inaturalist (the app has one page and routes in the browser)."""
+    if path.startswith("v1/") or path == "v1" or not WEB_DIR:
+        raise HTTPException(404, "Not found")
+    found = _web_file(path) or _web_file("index.html")
+    if found is None:
+        raise HTTPException(404, "Not found")
+    # Expo puts a content hash in bundle names, so those can be cached for good.
+    cache = "public, max-age=31536000, immutable" if path.startswith("_expo/") else "no-cache"
+    return FileResponse(found, headers={"Cache-Control": cache})

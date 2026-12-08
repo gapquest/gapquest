@@ -1,0 +1,32 @@
+# Fly.io: the API and the web app, one machine. Guide: docs/hosting.md
+# `app` must be unique on Fly.io: change it if "gapquest" is taken.
+app = "gapquest"
+primary_region = "ewr"  # Secaucus, New Jersey: close to the first two regions
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  PORT = "8080"
+  GAPQUEST_DB_POOL_SIZE = "5"
+  # DATABASE_URL is a secret: `fly secrets set DATABASE_URL=...`, never here.
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # Sleeps when nobody uses it and wakes on the next request (a few seconds).
+  # Set min_machines_running = 1 once people use it daily.
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [[http_service.checks]]
+    grace_period = "10s"
+    interval = "30s"
+    method = "GET"
+    path = "/health"
+    timeout = "5s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

@@ -121,7 +121,8 @@ and runs these tests on every pull request.
 5. Add `DATABASE_URL` as a GitHub Actions repository secret. The nightly data
    refresh then reads search reports from Supabase, loads each night's quests and
    updates the quality grade of finds added to iNaturalist.
-6. Put the project URL and publishable key in `apps/mobile/.env`. The publishable
+6. Put the project URL and publishable key in `apps/mobile/.env` (for the hosted
+   web app, see [hosting.md](hosting.md)). The publishable
    key is meant to be public; row-level security protects the data. Never put
    `DATABASE_URL` or the secret (service-role) key in the app.
 

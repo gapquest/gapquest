@@ -1,0 +1,25 @@
+# Keep the image small and free of secrets: only what the Dockerfile copies matters.
+.git
+**/.env
+**/.env.*
+!**/.env.example
+**/node_modules
+**/.venv
+**/__pycache__
+**/.pytest_cache
+**/.ruff_cache
+apps/mobile/dist
+apps/mobile/.expo
+apps/mobile/ios
+apps/mobile/android
+data/processed
+data/reports
+data/sample/**/records.parquet
+data/sample/**/quests.parquet
+mlruns
+mlartifacts
+mlflow.db
+docs
+.claude
+CLAUDE*.md
+supabase/.temp

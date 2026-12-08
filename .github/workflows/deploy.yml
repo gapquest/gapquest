@@ -1,0 +1,39 @@
+name: Deploy
+
+# Builds the container (API + web app) and deploys it to Fly.io on every push to
+# main. Does nothing until the FLY_API_TOKEN secret is set (docs/hosting.md).
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "docs/**"
+      - "**.md"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  fly:
+    runs-on: ubuntu-latest
+    env:
+      FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        if: env.FLY_API_TOKEN != ''
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+        if: env.FLY_API_TOKEN != ''
+      # The EXPO_PUBLIC_* values are public (they end up in the web app) and are
+      # kept as repository variables, not secrets.
+      - name: Deploy
+        if: env.FLY_API_TOKEN != ''
+        run: >
+          flyctl deploy --remote-only
+          --build-arg EXPO_PUBLIC_SUPABASE_URL="${{ vars.EXPO_PUBLIC_SUPABASE_URL }}"
+          --build-arg EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY="${{ vars.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}"
+          --build-arg EXPO_PUBLIC_INATURALIST_CLIENT_ID="${{ vars.EXPO_PUBLIC_INATURALIST_CLIENT_ID }}"
