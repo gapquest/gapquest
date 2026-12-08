@@ -30,7 +30,7 @@ it", while making sure people don't crowd onto the same gap.
 | Experiment tracking | **MLflow** (tracking + model registry) | Every model version, metric and dataset is recorded: the paper's evidence |
 | Data checks | **Pandera** | Stops bad GBIF pulls before they reach users |
 | Monitoring | **Evidently** (data/model drift), **Sentry** (errors), **PostHog** (product events) | Catches drift, crashes and engagement drops |
-| Hosting | **Fly.io** (API + MLflow server), Supabase, Upstash | Free or low-cost tiers |
+| Hosting | **Fly.io**: one container serves the API and the web app ([hosting.md](hosting.md)); MLflow server later. Supabase cloud | Free or low-cost tiers; one address, no CORS |
 | CI/CD | **GitHub Actions** | Tests, lint, data refresh, training, model promotion gate |
 | Python tooling | uv, pytest, ruff | One lockfile for the workspace |
 

@@ -55,6 +55,7 @@ ml/               Quest ranking: weighted score, VOI formula, learned ranker (Li
 supabase/         Postgres + PostGIS schema (migrations), local config, email template
 data/sample/      Committed quest snapshots (one folder per region) so everything runs offline
 docs/             Architecture, gap model, data sources
+Dockerfile        One container: the API plus the web app it serves (Fly.io, see docs/hosting.md)
 ```
 
 ## Quick start
@@ -154,6 +155,7 @@ Interactive docs at `/docs` when the API is running.
 - [x] Backtest over six hidden years, 2021–2026 ([results](docs/gap-scoring.md#backtest-across-years-new-jersey-20212026))
 - [x] Second region, Massachusetts: the same tests, compared claim by claim with New Jersey ([results](docs/gap-scoring.md#second-region-massachusetts-20212026))
 - [x] Learned ranker (LightGBM LambdaRank, promotion gate, MLflow): trained on past records it does not beat the VOI formula (1 of 12 region-years), so the gate keeps VOI ([results](docs/gap-scoring.md#learned-ranker-vs-the-voi-formula-20212026))
+- [ ] Hosted: API and web app in one container on Fly.io, Supabase cloud, deploy on merge ([setup](docs/hosting.md))
 - [ ] Learned ranker trained on app events from a pilot
 - [ ] AI helpers: similar-species image embeddings, pgvector matching, species-ID helper
 
