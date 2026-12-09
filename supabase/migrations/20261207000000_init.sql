@@ -3,13 +3,15 @@
 -- loads job output into these tables and adds a PostgresQuestStore.
 
 -- In the `extensions` schema, as Supabase recommends: keeps PostGIS's own functions
--- out of `public` (and out of the public API and its linter).
+-- out of `public` (and out of the public API and its linter). Its types are written
+-- as `extensions.geography`: `supabase db push --remote` runs migrations without
+-- `extensions` on the search path.
 create extension if not exists postgis with schema extensions;
 
 create table public.regions (
   slug        text primary key,
   name        text not null,
-  boundary    geography(MultiPolygon, 4326),
+  boundary    extensions.geography(MultiPolygon, 4326),
   created_at  timestamptz not null default now()
 );
 
@@ -18,7 +20,7 @@ create table public.cells (
   region               text not null references public.regions(slug),
   cx                   integer not null,
   cy                   integer not null,
-  centroid             geography(Point, 4326) not null,
+  centroid             extensions.geography(Point, 4326) not null,
   records              integer not null,
   species_recorded     integer not null,
   expected_new_species double precision not null,
@@ -33,7 +35,7 @@ create table public.quests (
   scientific_name  text,
   common_name      text,
   taxon_group      text not null,
-  location         geography(Point, 4326) not null,
+  location         extensions.geography(Point, 4326) not null,
   gap              double precision not null check (gap between 0 and 1),
   psi              double precision not null,
   effort           double precision not null,
