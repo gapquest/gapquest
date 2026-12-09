@@ -31,9 +31,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # A fixed version: "latest" asks GitHub's API, which can hit its rate limit.
+      # Keep it in step with the CLI used for `supabase db push --remote`.
       - uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: 3.5.0
       # Only the database: applies supabase/migrations to a fresh local Postgres.
       - run: supabase db start
       # Our schema only: PostGIS's own functions (in `extensions`) do not pass the linter.
