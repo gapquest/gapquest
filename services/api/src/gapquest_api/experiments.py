@@ -1,4 +1,4 @@
-"""Online experiments for the pilot (see docs/system-design.md, section 6).
+"""Online experiments for the pilot (see docs/experiment-plan.md).
 
 An experiment is defined here, in code, so its design is fixed in git before any
 result is seen. It runs only when its name is listed in the GAPQUEST_EXPERIMENTS

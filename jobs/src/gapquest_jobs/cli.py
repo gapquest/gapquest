@@ -433,6 +433,34 @@ def run_backtest(args: argparse.Namespace) -> None:
     _write(report, args.out)
 
 
+def run_pilot_report(args: argparse.Namespace) -> None:
+    from .pilot import pilot_report, read_events
+
+    source = args.events or os.environ.get("DATABASE_URL") or str(REPORTS_DB)
+    report = pilot_report(read_events(source), exclude=args.exclude)
+    text = json.dumps(report, indent=2)
+    if args.out:
+        Path(args.out).write_text(text + "\n")
+    print(text)
+
+
+def run_db_size(args: argparse.Namespace) -> None:
+    from .pilot import database_size_mb
+
+    url = os.environ.get("DATABASE_URL")
+    if not url:
+        raise SystemExit("db-size needs DATABASE_URL")
+    size = database_size_mb(url)
+    print(f"database size: {size:.0f} MB (warning above {args.warn_mb:.0f} MB)")
+    if size > args.warn_mb:
+        # A failed scheduled run makes GitHub send an email: that is the warning.
+        print(
+            f"::warning::Supabase database is {size:.0f} MB; the free plan allows 500 MB. "
+            "Archive old events or move to Pro (docs/experiment-plan.md)."
+        )
+        raise SystemExit(1)
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="gapquest-jobs")
     common = argparse.ArgumentParser(add_help=False)
@@ -576,6 +604,22 @@ def main(argv: list[str] | None = None) -> None:
     )
     b.add_argument("--out", help="write the report as JSON here")
     b.set_defaults(func=run_backtest)
+    pr = sub.add_parser(
+        "pilot-report", parents=[common], help="the pilot's analysis (docs/experiment-plan.md)"
+    )
+    pr.add_argument(
+        "--events", help="default: Supabase if DATABASE_URL is set, else the API's SQLite file"
+    )
+    pr.add_argument(
+        "--exclude", nargs="*", default=[], help="install ids to leave out (yours, testers')"
+    )
+    pr.add_argument("--out", help="write the report as JSON here")
+    pr.set_defaults(func=run_pilot_report)
+    ds = sub.add_parser(
+        "db-size", parents=[common], help="check the database size (needs DATABASE_URL)"
+    )
+    ds.add_argument("--warn-mb", type=float, default=400, help="fail above this size")
+    ds.set_defaults(func=run_db_size)
     args = parser.parse_args(argv)
     args.tracker = Tracker(enabled=args.track)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")

@@ -245,7 +245,7 @@ flowchart TB
   index, and logs impressions and actions to `quest_events`
   ([supabase.md](supabase.md)). CI tests the migrations, row-level security and the
   whole API against a fresh local Supabase database.
-* Online experiments for the pilot
+* Online experiments for the pilot ([plan](experiment-plan.md))
   ([`experiments.py`](../services/api/src/gapquest_api/experiments.py)). Each
   experiment is fixed in code before any result is seen, and switched on with the
   `GAPQUEST_EXPERIMENTS` setting. `coordination-2027` (claim N4, exploratory) gives
