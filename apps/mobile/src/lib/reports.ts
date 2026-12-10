@@ -34,7 +34,14 @@ export function reportSummary(r: ReportResult): string {
 
 export async function sendReport(
   apiUrl: string,
-  body: { quest_id: string; outcome: ReportOutcome; minutes: number; client_id: string },
+  body: {
+    quest_id: string;
+    outcome: ReportOutcome;
+    minutes: number;
+    client_id: string;
+    /** false: the person is not taking part in the study, log no event. */
+    research?: boolean;
+  },
   where: LatLon | null,
 ): Promise<ReportResult> {
   const res = await fetch(`${apiUrl}/v1/reports`, {

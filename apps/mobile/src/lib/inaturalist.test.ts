@@ -87,7 +87,11 @@ test("uploadFind signs in, creates the observation, adds the photo and links the
   assert.equal(form.get("observation_photo[observation_id]"), "777");
   assert.ok(form.get("file"));
   assert.equal(link.url, "http://api.test/v1/reports/r1/observation");
-  assert.deepEqual(JSON.parse(String(link.init?.body)), { client_id: "gq-abc12345", inat_observation_id: 777 });
+  assert.deepEqual(JSON.parse(String(link.init?.body)), {
+    client_id: "gq-abc12345",
+    inat_observation_id: 777,
+    research: true,
+  });
 });
 
 test("an expired sign-in is reported as SignedOut", async () => {

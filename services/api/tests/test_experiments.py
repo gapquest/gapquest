@@ -195,3 +195,25 @@ def test_coordination_on_discounts_held_quests_and_off_does_not(tmp_path, events
     logged = {e["client_id"]: e["arms"] for e in events.all() if e["event"] == "impression"}
     assert logged[on] == {"coordination-2027": "on"}
     assert logged[off] == {"coordination-2027": "off"}
+
+
+def test_people_not_taking_part_leave_no_events(tmp_path, events):
+    c = make_client(tmp_path, events, [])
+    quest = "us-nj:1:4:4"
+    report = {
+        "quest_id": quest,
+        "outcome": "found",
+        "minutes": 15,
+        "lat": 40.04,
+        "lon": -74.5,
+        "client_id": "gq-launch00001",
+        "research": False,
+    }
+    r = c.post("/v1/reports", json=report)
+    assert r.status_code == 201 and r.json()["counted"]  # the report itself still counts
+    link = c.post(
+        f"/v1/reports/{r.json()['id']}/observation",
+        json={"client_id": "gq-launch00001", "inat_observation_id": 4242, "research": False},
+    )
+    assert link.status_code == 200
+    assert events.all() == []
