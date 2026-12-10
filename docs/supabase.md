@@ -37,7 +37,7 @@ The data a learned ranker trains on, and the input to an interleaving test.
 
 | Event | Meaning | Logged by |
 | --- | --- | --- |
-| `impression` | The quest was in a list the API served, at rank `rank` (0 = top), by `ranker` (`learned`, `voi` or `weighted`), with its `score` | The API, when the app sends its `client_id` |
+| `impression` | The quest was in a list the API served, at rank `rank` (0 = top), by `ranker` (`learned`, `voi` or `weighted`; in an interleaved list, the ranker that picked it), with its `score` and what the VOI model believed (`p_present`, `p_detect`, `info_gain`, `distance_km`, `run_id`) | The API, when the app sends its `client_id` |
 | `open` | The person opened the quest card | The app |
 | `start` | They asked for directions | The app |
 | `found` / `not_found` | An on-site search report | The API, with the report |
@@ -46,10 +46,13 @@ The data a learned ranker trains on, and the input to an interleaving test.
 
 Impressions are logged by the API, not the app, so the record is exactly what was
 served. Each served list gets a `list_id`, which the app sends back with `open` and
-`start`, so every action can be joined to the list and rank it came from.
+`start`, so every action can be joined to the list and rank it came from. Every
+event also carries `arms`: the install's arm in each running experiment (see
+[system-design.md](system-design.md), section 6).
 
-**Privacy.** Events and reports carry a random id made fresh each time the app
-starts, and nothing else about the person: not their account, not their position
+**Privacy.** Events and reports carry a random install id, made on the device and
+kept there so an experiment can follow one install over time, and nothing else
+about the person: not their account, not their position
 (reports keep only the distance from the quest). Favourites are tied to the account,
 but nothing links an account to events.
 

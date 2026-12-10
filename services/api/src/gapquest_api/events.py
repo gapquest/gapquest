@@ -11,13 +11,20 @@ interleaving test (see docs/system-design.md):
 * `found`, `not_found`: an on-site search report. Written by the API with the report.
 * `uploaded`: the find was added to iNaturalist (the app sends the observation id).
 
-Every event carries the random per-install `client_id` and nothing else about the
-person. Stored in Supabase Postgres (`public.quest_events`) when `DATABASE_URL` is
-set, else in the local SQLite file used for reports.
+Impressions also keep what the value-of-information model believed when the
+quest was shown (`p_present`, `p_detect`, `info_gain`, `distance_km`) and the
+data run it came from (`run_id`), because the quest itself is replaced every
+night. With them, the bits each outcome taught can be computed later.
+
+Every event carries the person's experiment arms (`arms`, see experiments.py)
+and the random per-install `client_id`, and nothing else about the person.
+Stored in Supabase Postgres (`public.quest_events`) when `DATABASE_URL` is set,
+else in the local SQLite file used for reports.
 """
 
 from __future__ import annotations
 
+import json
 import os
 import sqlite3
 import threading
@@ -31,7 +38,31 @@ from .reports import DEFAULT_DB
 
 EVENT_TYPES = ("impression", "open", "start", "found", "not_found", "skip", "uploaded")
 APP_EVENTS = ("open", "start", "skip")  # the ones the app may send
-COLUMNS = ("client_id", "list_id", "event", "quest_id", "region", "rank", "ranker", "score")
+COLUMNS = (
+    "client_id",
+    "list_id",
+    "event",
+    "quest_id",
+    "region",
+    "rank",
+    "ranker",
+    "score",
+    "arms",
+    "p_present",
+    "p_detect",
+    "info_gain",
+    "distance_km",
+    "run_id",
+)
+# Added after the first release: an older local file gains them on open.
+ADDED = {
+    "arms": "text",
+    "p_present": "real",
+    "p_detect": "real",
+    "info_gain": "real",
+    "distance_km": "real",
+    "run_id": "integer",
+}
 
 SCHEMA = """
 create table if not exists quest_events (
@@ -44,7 +75,13 @@ create table if not exists quest_events (
     region      text,
     rank        integer,
     ranker      text,
-    score       real
+    score       real,
+    arms        text,
+    p_present   real,
+    p_detect    real,
+    info_gain   real,
+    distance_km real,
+    run_id      integer
 );
 create index if not exists quest_events_quest on quest_events (quest_id, event);
 """
@@ -60,7 +97,9 @@ def _rows(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
     for e in events:
         if e["event"] not in EVENT_TYPES:
             raise ValueError(f"unknown event {e['event']!r}")
-        rows.append({c: e.get(c) for c in COLUMNS})
+        row = {c: e.get(c) for c in COLUMNS}
+        row["arms"] = json.dumps(row["arms"], sort_keys=True) if row["arms"] else None
+        rows.append(row)
     return rows
 
 
@@ -71,6 +110,10 @@ class SqliteEventStore:
         self._lock = threading.Lock()
         with sqlite3.connect(self.path) as db:
             db.executescript(SCHEMA)
+            have = {r[1] for r in db.execute("pragma table_info(quest_events)")}
+            for col, kind in ADDED.items():
+                if col not in have:
+                    db.execute(f"alter table quest_events add column {col} {kind}")
 
     def add_many(self, events: list[dict[str, Any]]) -> int:
         rows = _rows(events)
@@ -89,7 +132,10 @@ class SqliteEventStore:
     def all(self) -> list[dict[str, Any]]:
         with sqlite3.connect(self.path) as db:
             db.row_factory = sqlite3.Row
-            return [dict(r) for r in db.execute("select * from quest_events order by id")]
+            rows = [dict(r) for r in db.execute("select * from quest_events order by id")]
+        for r in rows:
+            r["arms"] = json.loads(r["arms"]) if r["arms"] else None
+        return rows
 
 
 class PostgresEventStore:
@@ -113,7 +159,8 @@ class PostgresEventStore:
         with self._pool.connection() as db:
             return db.execute(
                 "select id, created_at, client_id, list_id::text as list_id, event, quest_id, "
-                "region, rank, ranker, score from public.quest_events order by id"
+                "region, rank, ranker, score, arms, p_present, p_detect, info_gain, "
+                "distance_km, run_id from public.quest_events order by id"
             ).fetchall()
 
 

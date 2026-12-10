@@ -1,5 +1,6 @@
 """Quest ranking for GapQuest."""
 
+from .interleaving import team_draft
 from .learned_ranking import FEATURES, RankerModel, features, rank_quests_learned
 from .ranking import RankWeights, haversine_km, rank_quests
 from .voi import TYPICAL_DETECT, expected_info_gain, presence_from_find
@@ -18,4 +19,5 @@ __all__ = [
     "presence_from_find",
     "rank_quests",
     "rank_quests_voi",
+    "team_draft",
 ]

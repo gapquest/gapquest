@@ -28,6 +28,8 @@ export interface Quest {
   misses?: number;
   /** Chance the species lives in the cell, after any search reports. */
   p_present?: number | null;
+  /** In an interleaved list (a pilot experiment): the ranker that picked it. */
+  team?: "voi" | "weighted" | null;
 }
 
 export interface QuestList {
@@ -35,9 +37,10 @@ export interface QuestList {
   generated_at: string;
   source: string;
   count: number;
-  /** Ranker used: "learned" (trained on outcomes), "voi" (information gain)
-   *  or "weighted" (original score). */
-  ranker?: "learned" | "voi" | "weighted";
+  /** Ranker used: "learned" (trained on outcomes), "voi" (information gain),
+   *  "weighted" (original score) or "interleaved" (both of the last two, mixed
+   *  for an experiment; each quest's `team` says which). */
+  ranker?: "learned" | "voi" | "weighted" | "interleaved";
   /** Id of this served list, when the request carried a client id (for events). */
   list_id?: string | null;
   quests: Quest[];

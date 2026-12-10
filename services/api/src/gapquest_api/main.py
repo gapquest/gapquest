@@ -19,11 +19,14 @@ from gapquest_ml import (
     rank_quests,
     rank_quests_learned,
     rank_quests_voi,
+    team_draft,
 )
 from gapquest_ml.voi import posterior_after_miss, presence_from_find
+from gapquest_ml.voi_ranking import voi_candidates
 from pydantic import BaseModel, Field
 
 from .events import EventStore, get_event_store
+from .experiments import Experiment, active, arms_for, list_rng
 from .reports import (
     ON_SITE_KM,
     DuplicateReport,
@@ -75,6 +78,8 @@ class RankedQuest(Quest):
     misses: int = 0
     # Chance the species lives in the cell, after those reports (VOI ranker only).
     p_present: float | None = None
+    # In an interleaved list (an experiment): the ranker that picked this quest.
+    team: str | None = None
 
 
 class ReportIn(BaseModel):
@@ -108,6 +113,7 @@ class QuestList(BaseModel):
     generated_at: str
     source: str
     count: int
+    # "interleaved" when the list mixes two rankers; each quest's `team` says which.
     ranker: str
     # Set when the request carried a client_id: the served list was logged as
     # impressions under this id, and the app sends it back with later events.
@@ -141,13 +147,23 @@ class EventsOut(BaseModel):
     saved: int
 
 
+def _p_detect(q: dict) -> float:
+    """The detection rate the VOI model used for this quest."""
+    return float(q.get("p_detect") or TYPICAL_DETECT)
+
+
 def _with_links(q: dict) -> dict:
     return {**q, "gbif_url": f"https://www.gbif.org/species/{q['species_key']}"}
+
+
+def get_experiments() -> list[Experiment]:
+    return active()
 
 
 Store = Annotated[QuestStore, Depends(get_store)]
 Reports = Annotated[ReportStore, Depends(get_report_store)]
 Events = Annotated[EventStore, Depends(get_event_store)]
+Experiments = Annotated[list[Experiment], Depends(get_experiments)]
 
 
 @app.get("/health")
@@ -194,6 +210,7 @@ def list_quests(
     store: Store,
     reports: Reports,
     events: Events,
+    experiments: Experiments,
     lat: Annotated[float, Query(ge=-90, le=90)],
     lon: Annotated[float, Query(ge=-180, le=180)],
     radius_km: Annotated[float, Query(gt=0, le=200)] = 25,
@@ -228,10 +245,27 @@ def list_quests(
         for q in nearby
         if not done.get(q["id"], {}).get("found")
     ]
-    ranker, ranked = _rank(region, ranker, quests, lat, lon, radius_km, groups or (), limit)
-    list_id = None
+    list_id = str(uuid.uuid4()) if client_id else None
+    favourites = groups or ()
+    has_p_find = bool(quests) and all(q.get("p_find") is not None for q in quests)
+    interleave = next((e for e in experiments if e.kind == "interleave"), None)
+    if interleave and client_id and ranker is None and has_p_find:
+        # The experiment decides the ranking: both rankers, mixed into one list.
+        lists = {}
+        for name in interleave.arms:
+            _, lists[name] = _rank(region, name, quests, lat, lon, radius_km, favourites, limit)
+        ranker = "interleaved"
+        ranked = team_draft(lists, limit, list_rng(list_id))
+    else:
+        ranker, ranked = _rank(region, ranker, quests, lat, lon, radius_km, favourites, limit)
     if client_id and ranked:
-        list_id = str(uuid.uuid4())
+        # What the VOI model believed about each served quest, whichever ranker picked it.
+        believed = (
+            {c["id"]: c for c in voi_candidates(quests, lat, lon, radius_km, favourites)}
+            if has_p_find
+            else {}
+        )
+        arms = arms_for(client_id, experiments)
         events.add_many(
             [
                 {
@@ -241,12 +275,20 @@ def list_quests(
                     "quest_id": q["id"],
                     "region": q["region"],
                     "rank": i,
-                    "ranker": ranker,
+                    "ranker": q.get("team") or ranker,
                     "score": q["score"],
+                    "arms": arms,
+                    "p_present": believed.get(q["id"], {}).get("p_present"),
+                    "p_detect": _p_detect(q) if has_p_find else None,
+                    "info_gain": believed.get(q["id"], {}).get("info_gain"),
+                    "distance_km": q["distance_km"],
+                    "run_id": meta.get("run_id"),
                 }
                 for i, q in enumerate(ranked)
             ]
         )
+    else:
+        list_id = None
     return QuestList(
         region=meta["region"],
         generated_at=meta["generated_at"],
@@ -267,7 +309,9 @@ def get_quest(quest_id: str, store: Store) -> Quest:
 
 
 @app.post("/v1/reports", response_model=ReportOut, status_code=201)
-def add_report(body: ReportIn, store: Store, reports: Reports, events: Events) -> ReportOut:
+def add_report(
+    body: ReportIn, store: Store, reports: Reports, events: Events, experiments: Experiments
+) -> ReportOut:
     """Record "found it" or "searched, not found" for a quest."""
     q = store.get(body.quest_id)
     if q is None:
@@ -308,6 +352,7 @@ def add_report(body: ReportIn, store: Store, reports: Reports, events: Events) -
                     "event": body.outcome,
                     "quest_id": q["id"],
                     "region": q["region"],
+                    "arms": arms_for(body.client_id, experiments),
                 }
             ]
         )
@@ -338,16 +383,18 @@ def add_report(body: ReportIn, store: Store, reports: Reports, events: Events) -
 
 
 @app.post("/v1/events", response_model=EventsOut, status_code=201)
-def add_events(body: EventsIn, store: Store, events: Events) -> EventsOut:
+def add_events(body: EventsIn, store: Store, events: Events, experiments: Experiments) -> EventsOut:
     """Log what the person did with quests: opened, started (directions) or skipped.
     Impressions and search outcomes are logged by the API itself."""
     for e in body.events:
         if not QUEST_ID.match(e.quest_id) or store.get(e.quest_id) is None:
             raise HTTPException(status_code=404, detail=f"quest not found: {e.quest_id}")
+    arms = arms_for(body.client_id, experiments)
     saved = events.add_many(
         [
             {
                 "client_id": body.client_id,
+                "arms": arms,
                 "list_id": str(e.list_id) if e.list_id else None,
                 "event": e.event,
                 "quest_id": e.quest_id,
@@ -361,7 +408,11 @@ def add_events(body: EventsIn, store: Store, events: Events) -> EventsOut:
 
 @app.post("/v1/reports/{report_id}/observation", response_model=ObservationOut)
 def link_observation(
-    report_id: str, body: ObservationIn, reports: Reports, events: Events
+    report_id: str,
+    body: ObservationIn,
+    reports: Reports,
+    events: Events,
+    experiments: Experiments,
 ) -> ObservationOut:
     """Complete a "found it" report with the iNaturalist observation the app uploaded.
 
@@ -390,6 +441,7 @@ def link_observation(
                     "event": "uploaded",
                     "quest_id": report["quest_id"],
                     "region": report["region"],
+                    "arms": arms_for(body.client_id, experiments),
                 }
             ]
         )

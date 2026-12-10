@@ -241,17 +241,28 @@ flowchart TB
   index, and logs impressions and actions to `quest_events`
   ([supabase.md](supabase.md)). CI tests the migrations, row-level security and the
   whole API against a fresh local Supabase database.
+* Online experiments for the pilot
+  ([`experiments.py`](../services/api/src/gapquest_api/experiments.py)). Each
+  experiment is fixed in code before any result is seen, and switched on with the
+  `GAPQUEST_EXPERIMENTS` setting. `ranker-2027` mixes the VOI and weighted rankers in
+  every list by team-draft interleaving
+  ([`interleaving.py`](../ml/src/gapquest_ml/interleaving.py)): each quest keeps the
+  ranker that picked it, and what people do with it is credited to that ranker. A
+  split experiment gives each install one arm from a hash of its id. Every event
+  carries the install's arms, and every impression keeps what the VOI model believed
+  at the time (`p_present`, `p_detect`, `info_gain`) and its run, so the bits each
+  outcome taught can be computed after the quest is replaced.
 
 The table below is the full plan.
 
 | Data validation | Schema, coordinate ranges, record counts within ±50% of last run, no duplicate IDs | Pandera, in `jobs/` |
 | Data versioning | Each load adds a `runs` row (time, source, model, gate result, SHA-256 of the snapshot) and every quest points to its run (built); every model logs which records it used (built) | Postgres `runs`, MLflow tags |
-| Event logging | `impression`, `open`, `start`, `found`, `not_found`, `skip` with quest, list, time and rank position, keyed by a random per-session id (built) | Postgres `quest_events` table |
+| Event logging | `impression`, `open`, `start`, `found`, `not_found`, `skip`, `uploaded` with quest, list, time, rank position, experiment arms and the VOI model's belief, keyed by a random install id that stays the same across launches (built) | Postgres `quest_events` table |
 | Feature pipeline | Nightly SQL/Polars job builds person and quest features; same code for training and serving | `ml/features.py` (planned) |
 | Training | Weekly GitHub Actions job; fixed seeds | LightGBM |
 | Tracking | Every run: parameters, metrics, data version, git commit | MLflow server on Fly.io (Postgres backend, Storage artifacts) |
 | Offline evaluation | Gap model: hide the latest year, measure AUC and precision@k of new records. Ranker: NDCG@10 and information gain per recommendation, on time-split events | `ml/eval.py` (planned) |
-| Promotion gate | A model is promoted only if it beats the baselines on offline metrics (built), then wins an online interleaving test (planned) | `promotion.py` + MLflow alias `champion`; `challenger` later |
+| Promotion gate | A model is promoted only if it beats the baselines on offline metrics (built), then wins an online interleaving test (interleaving built; first test in the pilot) | `promotion.py` + MLflow alias `champion`; `challenger` later |
 | Serving | API loads the `champion` model at startup; if loading fails it falls back to the weighted baseline | FastAPI |
 | Monitoring | Feature and prediction drift, completion rate, API latency, app crashes | Evidently, PostHog, Sentry |
 | Reproducibility | uv lockfile, pinned data snapshot, MLflow run ID in each API response header | uv, MLflow |

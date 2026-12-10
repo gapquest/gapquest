@@ -323,3 +323,24 @@ def test_learned_ranker_loaded_with_the_run_is_served(tmp_path, pool, client):
     # A later run without a model: back to the formula.
     load_snapshot(_snapshot(tmp_path, "2026-12-10T00:00:00+00:00"), URL)
     assert client.get("/v1/quests", params={"lat": 10.2, "lon": 10.2}).json()["ranker"] == "voi"
+
+
+def test_interleaved_list_logs_arms_and_beliefs_on_postgres(client, pool, loaded):
+    from gapquest_api.experiments import EXPERIMENTS
+    from gapquest_api.main import get_experiments
+
+    app.dependency_overrides[get_experiments] = lambda: [EXPERIMENTS["ranker-2027"]]
+    listed = client.get(
+        "/v1/quests", params={"lat": 10.2, "lon": 10.2, "client_id": "qa-install-3"}
+    ).json()
+    assert listed["ranker"] == "interleaved"
+    with pool.connection() as db:
+        rows = db.execute(
+            "select ranker, arms, p_present, p_detect, info_gain, distance_km, run_id "
+            "from public.quest_events where list_id = %s order by rank",
+            (listed["list_id"],),
+        ).fetchall()
+    assert [r["ranker"] for r in rows] == [q["team"] for q in listed["quests"]]
+    assert all(r["arms"] == {"ranker-2027": "interleaved"} for r in rows)
+    assert all(r["info_gain"] is not None and r["p_detect"] == 0.5 for r in rows)
+    assert {r["run_id"] for r in rows} == {loaded.run_id}
