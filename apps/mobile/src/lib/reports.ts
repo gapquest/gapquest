@@ -16,8 +16,8 @@ export interface ReportResult {
 /** Search lengths offered in the app, in minutes. */
 export const MINUTE_OPTIONS = [5, 15, 30, 60] as const;
 
-/** A random id for this app session: lets the API ignore double taps. It holds
- * nothing about the person. */
+/** A new random install id (see clientId.ts, which keeps it across launches). It
+ * holds nothing about the person. */
 export function makeClientId(now: number = Date.now(), rand: () => number = Math.random): string {
   return `gq-${now.toString(36)}${rand().toString(36).slice(2, 10)}`;
 }
