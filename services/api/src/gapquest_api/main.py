@@ -80,6 +80,8 @@ class RankedQuest(Quest):
     p_present: float | None = None
     # In an interleaved list (an experiment): the ranker that picked this quest.
     team: str | None = None
+    # Coordination (an experiment): how many other people hold this quest now.
+    holders: int | None = None
 
 
 class ReportIn(BaseModel):
@@ -186,9 +188,11 @@ def _rank(
     radius_km: float,
     groups: Sequence[str],
     limit: int,
+    holders: dict[str, int] | None = None,
 ) -> tuple[str, list[dict]]:
     """Rank with the asked ranker, or the best available: learned -> voi -> weighted.
-    Returns the ranker actually used. Every ranker keeps each quest's `why`."""
+    Returns the ranker actually used. Every ranker keeps each quest's `why`.
+    `holders` (coordination) is used by the VOI ranker only."""
     has_p_find = all(q.get("p_find") is not None for q in quests)
     if ranker in (None, "learned") and has_p_find:
         model = region.ranker()
@@ -200,7 +204,9 @@ def _rank(
             except Exception:  # noqa: BLE001 - a bad model must not break the list
                 log.exception("learned ranker failed; serving voi")
     if ranker != "weighted" and has_p_find:
-        return "voi", rank_quests_voi(quests, lat, lon, radius_km, groups, limit=limit)
+        return "voi", rank_quests_voi(
+            quests, lat, lon, radius_km, groups, limit=limit, holders=holders
+        )
     # Snapshot built without the find model: only the weighted score is possible.
     return "weighted", rank_quests(quests, lat, lon, radius_km, groups, limit=limit)
 
@@ -249,15 +255,24 @@ def list_quests(
     favourites = groups or ()
     has_p_find = bool(quests) and all(q.get("p_find") is not None for q in quests)
     interleave = next((e for e in experiments if e.kind == "interleave"), None)
+    arms = arms_for(client_id, experiments) if client_id else {}
+    holders = None
+    if arms.get("coordination-2027") == "on" and has_p_find:
+        # Quests others already chase are worth less: the crowd spreads over more gaps.
+        holders = events.holders([q["id"] for q in quests], exclude=client_id)
     if interleave and client_id and ranker is None and has_p_find:
         # The experiment decides the ranking: both rankers, mixed into one list.
         lists = {}
         for name in interleave.arms:
-            _, lists[name] = _rank(region, name, quests, lat, lon, radius_km, favourites, limit)
+            _, lists[name] = _rank(
+                region, name, quests, lat, lon, radius_km, favourites, limit, holders
+            )
         ranker = "interleaved"
         ranked = team_draft(lists, limit, list_rng(list_id))
     else:
-        ranker, ranked = _rank(region, ranker, quests, lat, lon, radius_km, favourites, limit)
+        ranker, ranked = _rank(
+            region, ranker, quests, lat, lon, radius_km, favourites, limit, holders
+        )
     if client_id and ranked:
         # What the VOI model believed about each served quest, whichever ranker picked it.
         believed = (
@@ -265,7 +280,6 @@ def list_quests(
             if has_p_find
             else {}
         )
-        arms = arms_for(client_id, experiments)
         events.add_many(
             [
                 {

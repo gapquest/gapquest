@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { formatDistance, groupsOf, missesLabel, questTitle, whyLabel } from "./format.ts";
+import { formatDistance, groupsOf, holdersLabel, missesLabel, questTitle, whyLabel } from "./format.ts";
 
 test("questTitle prefers the common name", () => {
   assert.equal(questTitle({ common_name: "Wood Frog", scientific_name: "Lithobates sylvaticus" }), "Wood Frog");
@@ -33,4 +33,12 @@ test("missesLabel", () => {
 test("groupsOf orders by frequency", () => {
   const qs = [{ taxon_group: "Plants" }, { taxon_group: "Birds" }, { taxon_group: "Plants" }];
   assert.deepEqual(groupsOf(qs), ["Plants", "Birds"]);
+});
+
+test("holdersLabel", () => {
+  assert.equal(holdersLabel(undefined), null);
+  assert.equal(holdersLabel(null), null);
+  assert.equal(holdersLabel(0), null);
+  assert.equal(holdersLabel(1), "1 other person is on this quest");
+  assert.equal(holdersLabel(3), "3 others are on this quest");
 });

@@ -81,3 +81,34 @@ def test_misses_lower_presence_with_the_bayes_update():
     expected = posterior_after_miss(posterior_after_miss(p0, 0.6), 0.6)
     assert ranked["q2"]["p_present"] == pytest.approx(expected, abs=1e-4)
     assert ranked["q2"]["p_present"] < ranked["q1"]["p_present"]
+
+
+def test_coordination_moves_a_held_quest_down_and_says_so():
+    from gapquest_ml.voi_ranking import rank_quests_voi as rank
+
+    quests = [
+        {
+            "id": "a",
+            "species_key": 1,
+            "lat": 40.0,
+            "lon": -74.5,
+            "p_find": 0.2,
+            "taxon_group": "Birds",
+        },
+        {
+            "id": "b",
+            "species_key": 2,
+            "lat": 40.0,
+            "lon": -74.5,
+            "p_find": 0.15,
+            "taxon_group": "Birds",
+        },
+    ]
+    alone = rank(quests, 40.0, -74.5)
+    assert [q["id"] for q in alone] == ["a", "b"] and "holders" not in alone[0]
+    crowded = rank(quests, 40.0, -74.5, holders={"a": 3})
+    assert [q["id"] for q in crowded] == ["b", "a"]
+    assert {q["id"]: q["holders"] for q in crowded} == {"a": 3, "b": 0}
+    # Nobody holding anything changes nothing but the count.
+    same = rank(quests, 40.0, -74.5, holders={})
+    assert [(q["id"], q["score"]) for q in same] == [(q["id"], q["score"]) for q in alone]

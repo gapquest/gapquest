@@ -28,7 +28,7 @@ import json
 import os
 import sqlite3
 import threading
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Protocol
@@ -87,9 +87,34 @@ create index if not exists quest_events_quest on quest_events (quest_id, event);
 """
 
 
+# Someone "holds" a quest from when they ask for directions (`start`) until they
+# report a search there, or for at most this long.
+HOLD_DAYS = 7
+
+HOLDERS_SQL = """
+select s.quest_id, count(distinct s.client_id) as n
+from quest_events s
+where s.event = 'start' and s.quest_id in ({ids}) and s.created_at >= {since}
+  and s.client_id <> {me}
+  and not exists (
+    select 1 from quest_events d
+    where d.client_id = s.client_id and d.quest_id = s.quest_id
+      and d.event in ('found', 'not_found') and d.created_at >= s.created_at
+  )
+group by s.quest_id
+"""
+
+
 class EventStore(Protocol):
     def add_many(self, events: list[dict[str, Any]]) -> int: ...
     def all(self) -> list[dict[str, Any]]: ...
+    def holders(self, quest_ids: list[str], exclude: str) -> dict[str, int]:
+        """How many other installs hold each quest now (see HOLD_DAYS)."""
+        ...
+
+
+def _since() -> datetime:
+    return datetime.now(UTC) - timedelta(days=HOLD_DAYS)
 
 
 def _rows(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -129,6 +154,14 @@ class SqliteEventStore:
             )
         return len(rows)
 
+    def holders(self, quest_ids: list[str], exclude: str) -> dict[str, int]:
+        if not quest_ids:
+            return {}
+        sql = HOLDERS_SQL.format(ids=", ".join("?" * len(quest_ids)), since="?", me="?")
+        since = _since().isoformat(timespec="seconds")
+        with sqlite3.connect(self.path) as db:
+            return dict(db.execute(sql, [*quest_ids, since, exclude]).fetchall())
+
     def all(self) -> list[dict[str, Any]]:
         with sqlite3.connect(self.path) as db:
             db.row_factory = sqlite3.Row
@@ -154,6 +187,16 @@ class PostgresEventStore:
             for r in rows:
                 copy.write_row([r[c] for c in COLUMNS])
         return len(rows)
+
+    def holders(self, quest_ids: list[str], exclude: str) -> dict[str, int]:
+        if not quest_ids:
+            return {}
+        sql = HOLDERS_SQL.replace("quest_events", "public.quest_events").format(
+            ids="select unnest(%(ids)s::text[])", since="%(since)s", me="%(me)s"
+        )
+        with self._pool.connection() as db:
+            rows = db.execute(sql, {"ids": quest_ids, "since": _since(), "me": exclude})
+            return {r["quest_id"]: r["n"] for r in rows.fetchall()}
 
     def all(self) -> list[dict[str, Any]]:
         with self._pool.connection() as db:

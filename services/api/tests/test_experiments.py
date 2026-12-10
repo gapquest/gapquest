@@ -140,3 +140,58 @@ def test_old_events_file_gains_the_new_columns(tmp_path):
         [{"client_id": "gq-abc12345", "event": "open", "quest_id": "q", "arms": {"x": "on"}}]
     )
     assert store.all()[0]["arms"] == {"x": "on"}
+
+
+def install_in(arm: str) -> str:
+    exp = EXPERIMENTS["coordination-2027"]
+    return next(f"gq-test{i:05d}" for i in range(1000) if split_arm(exp, f"gq-test{i:05d}") == arm)
+
+
+def start(c, client_id, quest_id):
+    c.post(
+        "/v1/events",
+        json={"client_id": client_id, "events": [{"event": "start", "quest_id": quest_id}]},
+    )
+
+
+def test_holders_count_other_installs_until_they_report(tmp_path, events):
+    c = make_client(tmp_path, events, [])
+    quest = "us-nj:1:4:4"
+    start(c, "gq-other00001", quest)
+    start(c, "gq-other00002", quest)
+    start(c, "gq-other00002", quest)  # the same install twice counts once
+    start(c, "gq-me00000001", quest)  # your own hold never counts against you
+    assert events.holders([quest, "us-nj:1:0:0"], exclude="gq-me00000001") == {quest: 2}
+    c.post(
+        "/v1/reports",
+        json={
+            "quest_id": quest,
+            "outcome": "not_found",
+            "minutes": 15,
+            "lat": 40.04,
+            "lon": -74.5,
+            "client_id": "gq-other00001",
+        },
+    )
+    assert events.holders([quest], exclude="gq-me00000001") == {quest: 1}
+    assert events.holders([], exclude="gq-me00000001") == {}
+
+
+def test_coordination_on_discounts_held_quests_and_off_does_not(tmp_path, events):
+    exps = [EXPERIMENTS["coordination-2027"]]
+    c = make_client(tmp_path, events, exps)
+    on, off = install_in("on"), install_in("off")
+    before = c.get("/v1/quests", params={**HERE, "client_id": on}).json()["quests"]
+    top = before[0]["id"]
+    for i in range(3):
+        start(c, f"gq-crowd{i:05d}", top)
+    after_on = c.get("/v1/quests", params={**HERE, "client_id": on}).json()["quests"]
+    held = next(q for q in after_on if q["id"] == top)
+    assert held["holders"] == 3
+    assert held["score"] < before[0]["score"]
+    assert after_on[0]["id"] != top
+    after_off = c.get("/v1/quests", params={**HERE, "client_id": off}).json()["quests"]
+    assert after_off[0]["id"] == top and after_off[0]["holders"] is None
+    logged = {e["client_id"]: e["arms"] for e in events.all() if e["event"] == "impression"}
+    assert logged[on] == {"coordination-2027": "on"}
+    assert logged[off] == {"coordination-2027": "off"}

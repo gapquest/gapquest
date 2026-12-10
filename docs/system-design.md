@@ -133,6 +133,10 @@ flowchart TB
 4. **Score.** `value = P(complete) × info gain`. This is the scientific objective.
 5. **Coordinate.** If other people already hold the same quest, their likely visits are
    applied first (`coordinated_info_gain`), so the crowd spreads out over many gaps.
+   Built in the VOI ranker: someone holds a quest from when they ask for directions
+   until they report a search there (at most 7 days), and is assumed to visit with
+   probability 0.5. The card then says how many others are on the quest. It runs
+   only for installs in the "on" arm of the `coordination-2027` experiment.
 6. **Diversify and explore.** Greedy selection avoids five quests in one cell; one slot
    in ten is chosen by Thompson sampling to learn new tastes.
 7. **Explain.** Every quest keeps a one-word `why` shown in the app.
@@ -244,7 +248,8 @@ flowchart TB
 * Online experiments for the pilot
   ([`experiments.py`](../services/api/src/gapquest_api/experiments.py)). Each
   experiment is fixed in code before any result is seen, and switched on with the
-  `GAPQUEST_EXPERIMENTS` setting. `ranker-2027` mixes the VOI and weighted rankers in
+  `GAPQUEST_EXPERIMENTS` setting. `coordination-2027` (claim N4, exploratory) gives
+  each install coordination on or off. `ranker-2027` mixes the VOI and weighted rankers in
   every list by team-draft interleaving
   ([`interleaving.py`](../ml/src/gapquest_ml/interleaving.py)): each quest keeps the
   ranker that picked it, and what people do with it is credited to that ranker. A

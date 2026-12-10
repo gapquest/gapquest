@@ -33,6 +33,13 @@ export function missesLabel(misses: number | undefined): string | null {
   return misses === 1 ? "Searched once, not found yet" : `Searched ${misses} times, not found yet`;
 }
 
+/** Shown when coordination is on and other people already hold the quest, which is
+ * why it sits lower in the list. */
+export function holdersLabel(holders: number | null | undefined): string | null {
+  if (!holders) return null;
+  return holders === 1 ? "1 other person is on this quest" : `${holders} others are on this quest`;
+}
+
 export function groupsOf(quests: Pick<Quest, "taxon_group">[]): string[] {
   const counts = new Map<string, number>();
   for (const q of quests) counts.set(q.taxon_group, (counts.get(q.taxon_group) ?? 0) + 1);
