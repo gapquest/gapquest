@@ -30,6 +30,8 @@ export interface Quest {
   p_present?: number | null;
   /** In an interleaved list (a pilot experiment): the ranker that picked it. */
   team?: "voi" | "weighted" | null;
+  /** With coordination on (a pilot experiment): other people holding it now. */
+  holders?: number | null;
 }
 
 export interface QuestList {

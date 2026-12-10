@@ -344,3 +344,15 @@ def test_interleaved_list_logs_arms_and_beliefs_on_postgres(client, pool, loaded
     assert all(r["arms"] == {"ranker-2027": "interleaved"} for r in rows)
     assert all(r["info_gain"] is not None and r["p_detect"] == 0.5 for r in rows)
     assert {r["run_id"] for r in rows} == {loaded.run_id}
+
+
+def test_holders_on_postgres(client, pool):
+    from gapquest_api.events import PostgresEventStore
+
+    quest = f"{SLUG}:1:1:101"
+    for install in ("qa-holder-1", "qa-holder-2", "qa-holder-2", "qa-me-0001"):
+        body = {"client_id": install, "events": [{"event": "start", "quest_id": quest}]}
+        assert client.post("/v1/events", json=body).status_code == 201
+    store = PostgresEventStore(pool)
+    assert store.holders([quest, f"{SLUG}:0:0:100"], exclude="qa-me-0001") == {quest: 2}
+    assert store.holders([], exclude="qa-me-0001") == {}

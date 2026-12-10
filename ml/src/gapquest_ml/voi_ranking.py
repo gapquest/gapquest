@@ -11,6 +11,11 @@
   searched quest becomes less certain or less worth a visit, right away.
 * P(person goes) falls with distance and rises for species groups they like.
 * Information gain (voi.py) counts both a find and a search that finds nothing.
+* Coordination (optional): `holders` gives, per quest id, how many other people
+  hold the quest now. Their likely visits are applied first
+  (`coordinated_info_gain`), each completing with probability
+  `holder_completes`, so a quest others already chase is worth less and the crowd
+  spreads over more gaps. Each quest then says how many others hold it.
 
 Then a diversity pass: each extra quest for a species already in the list has its
 value multiplied by `same_species_decay`, so one species cannot fill the top.
@@ -28,7 +33,13 @@ from dataclasses import dataclass
 from typing import Any
 
 from .ranking import haversine_km
-from .voi import TYPICAL_DETECT, expected_info_gain, posterior_after_miss, presence_from_find
+from .voi import (
+    TYPICAL_DETECT,
+    coordinated_info_gain,
+    expected_info_gain,
+    posterior_after_miss,
+    presence_from_find,
+)
 
 
 @dataclass(frozen=True)
@@ -38,6 +49,8 @@ class VoiWeights:
     taste_boost: float = 1.5  # P(go) multiplier for a favourite species group
     same_species_decay: float = 0.35
     p_detect: float = TYPICAL_DETECT
+    # Chance that someone who started a quest (asked for directions) visits it.
+    holder_completes: float = 0.5
 
 
 def max_info_gain(p_detect: float) -> float:
@@ -57,10 +70,12 @@ def voi_candidates(
     radius_km: float = 25.0,
     favourite_groups: Iterable[str] = (),
     weights: VoiWeights | None = None,
+    holders: Mapping[str, int] | None = None,
 ) -> list[dict[str, Any]]:
     """Every quest within `radius_km`, scored by value of information but not yet
     ordered. Adds `distance_km`, `favourite`, `p_present`, `info_gain`, `p_go`,
-    `voi_value` (P(go) x gain) and `why`. Quests need `p_find`."""
+    `voi_value` (P(go) x gain) and `why`; with `holders`, also `holders`.
+    Quests need `p_find`."""
     w = weights or VoiWeights()
     favs = set(favourite_groups)
     pool: list[dict[str, Any]] = []
@@ -73,7 +88,12 @@ def voi_candidates(
         p_present = presence_from_find(float(q["p_find"]), p_detect)
         for _ in range(int(q.get("misses") or 0)):
             p_present = posterior_after_miss(p_present, p_detect)
-        gain = expected_info_gain(p_present, p_detect)
+        if holders is None:
+            gain = expected_info_gain(p_present, p_detect)
+        else:
+            n = int(holders.get(q["id"], 0))
+            others = [(w.holder_completes, p_detect)] * n
+            gain = coordinated_info_gain(p_present, p_detect, others)
         go = p_go(d, fav, w)
         pool.append(
             {
@@ -85,6 +105,7 @@ def voi_candidates(
                 "p_go": round(go, 4),
                 "voi_value": go * gain,
                 "why": "taste" if fav else "near",
+                **({"holders": int(holders.get(q["id"], 0))} if holders is not None else {}),
             }
         )
     best_gain = max((q["info_gain"] for q in pool), default=0.0)
@@ -122,11 +143,13 @@ def rank_quests_voi(
     favourite_groups: Iterable[str] = (),
     weights: VoiWeights | None = None,
     limit: int = 50,
+    holders: Mapping[str, int] | None = None,
 ) -> list[dict[str, Any]]:
     """Best `limit` quests within `radius_km` by value of information. Quests need
-    `p_find`. Adds `distance_km`, `p_present`, `info_gain`, `p_go`, `score`, `why`."""
+    `p_find`. Adds `distance_km`, `p_present`, `info_gain`, `p_go`, `score`, `why`
+    (and `holders` when coordinating: see the module notes)."""
     w = weights or VoiWeights()
-    pool = voi_candidates(quests, lat, lon, radius_km, favourite_groups, w)
+    pool = voi_candidates(quests, lat, lon, radius_km, favourite_groups, w, holders)
     picked = diversify(pool, "voi_value", w.same_species_decay, limit)
     for q in picked:  # keep the response as it was
         q.pop("voi_value")

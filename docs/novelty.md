@@ -111,7 +111,7 @@ Each claim is tested against simpler methods, first on historical New Jersey dat
 | N1 Value-of-information ranking | Replay logged quests and simulate outcomes | Distance-only, effort-only and engagement-only rankers | More information gained per 100 recommendations |
 | N2 Personal detectability | Predict who finds what on held-out quests | One detection rate for everyone | Better calibrated predictions; more confirmed finds |
 | N3 Absence records | Count non-detections logged; refit the occupancy model with and without them | Same model on presence-only data | More accurate species maps with absences included |
-| N4 Coordination | A/B test in the pilot | Same ranker without coordination | More distinct squares and species covered per 100 quests |
+| N4 Coordination | A/B test in the pilot (built: experiment `coordination-2027`). Exploratory: a small pilot rarely puts two people on one gap | Same ranker without coordination | More distinct squares and species covered per 100 quests |
 | N5 Impact | Track GBIF downloads and citing papers for GapQuest records | Matched records not from GapQuest | Records downloaded and cited in peer-reviewed work |
 
 First results on historical data from New Jersey, with 2026 held out ([details](gap-scoring.md#hold-out-evaluation-new-jersey-2026)), repeated for every year from 2021 to 2026 and in a second region, Massachusetts ([details](gap-scoring.md#second-region-massachusetts-20212026)):
@@ -128,7 +128,7 @@ Results go into one peer-reviewed paper. Draft title: *Recommending Observations
 ## Limits and what is not claimed
 
 - **Not the first to steer volunteers.** Avicaching did that for birders in 2015. The claim is the personalised, species-level, detection-aware objective, plus absence data and coordination.
-- **Status today.** The gap model, the baseline ranker, the information-gain scoring and the New Jersey data pipeline are built and tested. The detectability and completion models, coordination in the live app and the pilot are planned. Until they run, the claims in "What is new" are design claims, not results.
+- **Status today.** The gap model, the baseline ranker, the information-gain scoring and the New Jersey data pipeline are built and tested. Coordination in the live app and the pilot experiments are built and switched off until the pilot. The per-person detectability and completion models and the pilot itself are planned. Until they run, the claims in "What is new" are design claims, not results.
 - **Prior-art check.** A full literature search should be done before the paper is submitted, covering active learning for species distribution models and citizen-science incentive design.
 - **Model assumptions.** Visits are treated as independent, and detection is estimated per person and species group, not per individual species.
 - **Audience size.** The users are a passionate niche (iNaturalist and eBird users, schools, nature groups). The case for significance rests on scientific use of the data, not on millions of downloads.

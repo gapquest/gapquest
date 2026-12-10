@@ -43,6 +43,9 @@ EXPERIMENTS: dict[str, Experiment] = {
         # Claim N1: value-of-information ranking teaches more per person than the
         # transparent weighted score. Arms are the two rankers being interleaved.
         Experiment("ranker-2027", "interleave", ("voi", "weighted"), "N1"),
+        # Claim N4 (exploratory: a small pilot rarely puts two people on one gap).
+        # "on": quests other people hold are worth less to the VOI ranker.
+        Experiment("coordination-2027", "split", ("off", "on"), "N4"),
     )
 }
 

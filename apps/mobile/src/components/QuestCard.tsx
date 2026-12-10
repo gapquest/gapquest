@@ -1,6 +1,13 @@
 import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
 
-import { directionsUrl, formatDistance, missesLabel, questTitle, whyLabel } from "../lib/format";
+import {
+  directionsUrl,
+  formatDistance,
+  holdersLabel,
+  missesLabel,
+  questTitle,
+  whyLabel,
+} from "../lib/format";
 import type { Quest } from "../lib/types";
 import { colors, radius } from "../theme";
 import { ReportPanel } from "./ReportPanel";
@@ -17,6 +24,7 @@ interface Props {
 
 export function QuestCard({ quest, selected, onPress, onReported, onDirections }: Props) {
   const searched = missesLabel(quest.misses);
+  const others = holdersLabel(quest.holders);
   return (
     <Pressable
       onPress={onPress}
@@ -48,6 +56,7 @@ export function QuestCard({ quest, selected, onPress, onReported, onDirections }
         </Text>
       </View>
       {searched ? <Text style={styles.searched}>{searched}</Text> : null}
+      {others ? <Text style={styles.searched}>{others}</Text> : null}
       {selected ? (
         <>
           <ReportPanel quest={quest} onCounted={() => onReported?.()} />
