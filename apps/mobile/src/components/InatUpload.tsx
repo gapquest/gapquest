@@ -15,7 +15,6 @@ import {
   uploadFind,
   type Where,
 } from "../lib/inaturalist";
-import { CLIENT_ID } from "../lib/session";
 import type { Quest } from "../lib/types";
 import { useInatAuth } from "../lib/useInatAuth";
 import { colors, radius } from "../theme";
@@ -23,6 +22,9 @@ import { colors, radius } from "../theme";
 interface Props {
   quest: Quest;
   reportId: string;
+  /** The id and study choice the report was sent with. */
+  clientId: string;
+  research: boolean;
   /** Where the person was when they reported the find (sent only to iNaturalist). */
   where: Where | null;
   /** Called when the person is finished here (uploaded or skipped). */
@@ -34,7 +36,8 @@ function toPhoto(asset: ImagePicker.ImagePickerAsset): Photo {
   return { uri: asset.uri, name: asset.fileName ?? "find.jpg", type: asset.mimeType ?? "image/jpeg" };
 }
 
-export function InatUpload({ quest, reportId, where, onDone }: Props) {
+export function InatUpload(props: Props) {
+  const { onDone } = props;
   if (!INAT_CLIENT_ID) {
     // Not set up for this build: point to iNaturalist's own upload page.
     return (
@@ -53,10 +56,10 @@ export function InatUpload({ quest, reportId, where, onDone }: Props) {
       </View>
     );
   }
-  return <SignedInUpload quest={quest} reportId={reportId} where={where} onDone={onDone} />;
+  return <SignedInUpload {...props} />;
 }
 
-function SignedInUpload({ quest, reportId, where, onDone }: Props) {
+function SignedInUpload({ quest, reportId, clientId, research, where, onDone }: Props) {
   const auth = useInatAuth();
   const [step, setStep] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -82,7 +85,8 @@ function SignedInUpload({ quest, reportId, where, onDone }: Props) {
         where,
         apiUrl: API_URL,
         reportId,
-        clientId: CLIENT_ID,
+        clientId,
+        research,
         step: setStep,
       });
       setUploaded(id);

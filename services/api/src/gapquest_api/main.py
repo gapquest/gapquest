@@ -94,6 +94,8 @@ class ReportIn(BaseModel):
     client_id: str = Field(
         min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_-]+$", description="random install id"
     )
+    # False: the person is not taking part in the study; the API logs no event.
+    research: bool = True
 
 
 class ReportOut(BaseModel):
@@ -126,6 +128,8 @@ class QuestList(BaseModel):
 class ObservationIn(BaseModel):
     client_id: str = Field(pattern=CLIENT_ID, description="the id the report was sent with")
     inat_observation_id: int = Field(gt=0, lt=10**12)
+    # False: the person is not taking part in the study; the API logs no event.
+    research: bool = True
 
 
 class ObservationOut(BaseModel):
@@ -358,7 +362,7 @@ def add_report(
             status_code=409, detail="you already reported this quest in the last hour"
         ) from None
 
-    if on_site:
+    if on_site and body.research:
         events.add_many(
             [
                 {
@@ -447,7 +451,7 @@ def link_observation(
         raise HTTPException(
             status_code=409, detail="that observation already completes another find"
         ) from None
-    if not linked:
+    if not linked and body.research:
         events.add_many(
             [
                 {

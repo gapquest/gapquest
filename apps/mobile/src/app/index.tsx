@@ -1,5 +1,6 @@
 /** Home screen: nearby data-gap quests on a map, with a ranked list below. */
 import type { Session } from "@supabase/supabase-js";
+import { Link } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -22,7 +23,7 @@ import { groupsOf } from "../lib/format";
 import { FALLBACK, getStartLocation } from "../lib/location";
 import { loadFavourites } from "../lib/preferences";
 import { shouldUseDemoLocation } from "../lib/region";
-import { CLIENT_ID } from "../lib/session";
+import { usageId, useConsent } from "../lib/privacy";
 import { supabase } from "../lib/supabase";
 import type { QuestList } from "../lib/types";
 import { colors, radius } from "../theme";
@@ -45,6 +46,9 @@ export default function QuestsScreen() {
     groups: [],
   });
   const [showAccount, setShowAccount] = useState(false);
+  // Usage is logged (under the install id) only for people taking part in the study.
+  const consent = useConsent();
+  const logId = usageId(consent);
 
   useEffect(() => {
     getStartLocation().then(setWhere);
@@ -82,7 +86,7 @@ export default function QuestsScreen() {
   useEffect(() => {
     if (!where) return;
     let live = true;
-    fetchQuests(where, { groups: favourites, clientId: CLIENT_ID }).then(
+    fetchQuests(where, { groups: favourites, clientId: logId ?? undefined }).then(
       (d) => {
         if (!live) return;
         // Outside the region with data and nothing nearby: show the demo area instead
@@ -103,7 +107,7 @@ export default function QuestsScreen() {
     };
     // favouritesKey stands for favourites (a new array on every change).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [where, attempt, favouritesKey]);
+  }, [where, attempt, favouritesKey, logId]);
 
   const retry = () => {
     setError(null);
@@ -117,7 +121,7 @@ export default function QuestsScreen() {
   const groups = useMemo(() => groupsOf(data?.quests ?? []), [data]);
 
   const select = (id: string) => {
-    if (id !== selectedId) sendEvent(API_URL, CLIENT_ID, "open", id, data?.list_id);
+    if (id !== selectedId && logId) sendEvent(API_URL, logId, "open", id, data?.list_id);
     setSelectedId(id);
     const index = quests.findIndex((q) => q.id === id);
     if (index >= 0) list.current?.scrollToIndex({ index, viewPosition: 0.1, animated: true });
@@ -181,7 +185,10 @@ export default function QuestsScreen() {
       ListFooterComponent={
         data ? (
           <Text style={styles.footer}>
-            {data.count} quests · data {data.generated_at.slice(0, 10)} · {data.source}
+            {data.count} quests · data {data.generated_at.slice(0, 10)} · {data.source} ·{" "}
+            <Link href="/privacy" style={{ color: colors.lime }}>
+              Privacy
+            </Link>
           </Text>
         ) : undefined
       }
@@ -191,7 +198,7 @@ export default function QuestsScreen() {
           selected={item.id === selectedId}
           onPress={() => select(item.id)}
           onReported={() => setAttempt((n) => n + 1)}
-          onDirections={() => sendEvent(API_URL, CLIENT_ID, "start", item.id, data?.list_id)}
+          onDirections={() => logId && sendEvent(API_URL, logId, "start", item.id, data?.list_id)}
         />
       )}
     />

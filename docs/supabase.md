@@ -50,9 +50,10 @@ served. Each served list gets a `list_id`, which the app sends back with `open` 
 event also carries `arms`: the install's arm in each running experiment (see
 [system-design.md](system-design.md), section 6).
 
-**Privacy.** Events and reports carry a random install id, made on the device and
-kept there so an experiment can follow one install over time, and nothing else
-about the person: not their account, not their position
+**Privacy.** Events are logged only for people who agreed to take part in the
+study ([privacy.md](privacy.md)). Events and reports carry a random install id,
+made on the device and kept there so an experiment can follow one install over
+time, and nothing else about the person: not their account, not their position
 (reports keep only the distance from the quest). Favourites are tied to the account,
 but nothing links an account to events.
 

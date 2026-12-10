@@ -12,7 +12,8 @@ import {
   reportSummary,
   sendReport,
 } from "../lib/reports";
-import { CLIENT_ID } from "../lib/session";
+import { getConsent, reportId as idForReports } from "../lib/privacy";
+import { takesPart } from "../lib/consent";
 import type { Quest } from "../lib/types";
 import { colors, radius } from "../theme";
 import { InatUpload } from "./InatUpload";
@@ -28,7 +29,13 @@ export function ReportPanel({ quest, onCounted }: Props) {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<string | null>(null);
   // After a find: the report to complete on iNaturalist, and where it was found.
-  const [find, setFind] = useState<{ reportId: string; where: Where | null } | null>(null);
+  // The same id and choice go with the iNaturalist link, which the API checks.
+  const [find, setFind] = useState<{
+    reportId: string;
+    where: Where | null;
+    clientId: string;
+    research: boolean;
+  } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const send = async (minutes: number) => {
@@ -37,16 +44,19 @@ export function ReportPanel({ quest, onCounted }: Props) {
     setError(null);
     try {
       const where = await getCurrentLatLon();
+      const consent = getConsent();
+      const clientId = idForReports(consent);
+      const research = takesPart(consent);
       const r = await sendReport(
         API_URL,
-        { quest_id: quest.id, outcome, minutes, client_id: CLIENT_ID },
+        { quest_id: quest.id, outcome, minutes, client_id: clientId, research },
         where,
       );
       setResult(reportSummary(r));
       if (outcome === "found") {
         // A counted find removes the quest from the list, so refresh only once the
         // person is done with the iNaturalist step.
-        setFind({ reportId: r.id, where });
+        setFind({ reportId: r.id, where, clientId, research });
       } else if (r.counted) onCounted();
     } catch (e) {
       setError((e as Error).message);
@@ -63,6 +73,8 @@ export function ReportPanel({ quest, onCounted }: Props) {
           <InatUpload
             quest={quest}
             reportId={find.reportId}
+            clientId={find.clientId}
+            research={find.research}
             where={find.where}
             onDone={() => {
               setFind(null);

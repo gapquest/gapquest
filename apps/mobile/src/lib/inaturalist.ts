@@ -147,18 +147,20 @@ export async function addPhoto(
   await json(res, "photo upload");
 }
 
-/** Tell the GapQuest API which observation completes the "found it" report. */
+/** Tell the GapQuest API which observation completes the "found it" report.
+ * `research` false: the person is not taking part in the study, log no event. */
 export async function linkObservation(
   apiUrl: string,
   reportId: string,
   clientId: string,
   observationId: number,
   fetchFn: Fetch = fetch,
+  research = true,
 ): Promise<void> {
   const res = await fetchFn(`${apiUrl}/v1/reports/${encodeURIComponent(reportId)}/observation`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ client_id: clientId, inat_observation_id: observationId }),
+    body: JSON.stringify({ client_id: clientId, inat_observation_id: observationId, research }),
   });
   if (!res.ok) throw new Error(`The GapQuest API returned ${res.status}.`);
 }
@@ -173,6 +175,8 @@ export async function uploadFind(opts: {
   apiUrl: string;
   reportId: string;
   clientId: string;
+  /** false: the person is not taking part in the study. */
+  research?: boolean;
   now?: Date;
   fetchFn?: Fetch;
   step?: (s: string) => void;
@@ -189,6 +193,6 @@ export async function uploadFind(opts: {
   step("Uploading the photo…");
   await addPhoto(apiToken, id, opts.photo, f);
   step("Linking it to your quest…");
-  await linkObservation(opts.apiUrl, opts.reportId, opts.clientId, id, f);
+  await linkObservation(opts.apiUrl, opts.reportId, opts.clientId, id, f, opts.research ?? true);
   return id;
 }

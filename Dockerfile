@@ -47,4 +47,6 @@ ENV PATH="/app/.venv/bin:$PATH" \
     GAPQUEST_WEB_DIR=/app/web \
     PORT=8080
 EXPOSE 8080
-CMD ["sh", "-c", "uvicorn gapquest_api.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips='*'"]
+# No access log: request addresses carry the person's position (lat, lon), and
+# the privacy page promises it is not stored.
+CMD ["sh", "-c", "uvicorn gapquest_api.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips='*' --no-access-log"]
