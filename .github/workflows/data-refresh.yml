@@ -77,3 +77,25 @@ jobs:
       - name: Update iNaturalist quality grades
         if: env.DATABASE_URL != ''
         run: uv run gapquest-jobs inat-status
+
+  db-size:
+    # Fails (so GitHub emails the owner) when the database passes 400 MB of the free
+    # plan's 500 MB. Runs only when DATABASE_URL is set.
+    needs: refresh
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+    steps:
+      - uses: actions/checkout@v4
+        if: env.DATABASE_URL != ''
+      - uses: astral-sh/setup-uv@v6
+        if: env.DATABASE_URL != ''
+        with:
+          python-version: "3.12"
+      - if: env.DATABASE_URL != ''
+        run: uv sync --locked
+      - name: Check database size
+        if: env.DATABASE_URL != ''
+        run: uv run gapquest-jobs db-size --warn-mb 400

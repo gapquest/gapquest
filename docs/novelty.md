@@ -111,7 +111,7 @@ Each claim is tested against simpler methods, first on historical New Jersey dat
 | N1 Value-of-information ranking | Replay logged quests and simulate outcomes | Distance-only, effort-only and engagement-only rankers | More information gained per 100 recommendations |
 | N2 Personal detectability | Predict who finds what on held-out quests | One detection rate for everyone | Better calibrated predictions; more confirmed finds |
 | N3 Absence records | Count non-detections logged; refit the occupancy model with and without them | Same model on presence-only data | More accurate species maps with absences included |
-| N4 Coordination | A/B test in the pilot (built: experiment `coordination-2027`). Exploratory: a small pilot rarely puts two people on one gap | Same ranker without coordination | More distinct squares and species covered per 100 quests |
+| N4 Coordination | A/B test in the pilot ([plan](experiment-plan.md); built: experiment `coordination-2027`). Exploratory: a small pilot rarely puts two people on one gap | Same ranker without coordination | More distinct squares and species covered per 100 quests |
 | N5 Impact | Track GBIF downloads and citing papers for GapQuest records | Matched records not from GapQuest | Records downloaded and cited in peer-reviewed work |
 
 First results on historical data from New Jersey, with 2026 held out ([details](gap-scoring.md#hold-out-evaluation-new-jersey-2026)), repeated for every year from 2021 to 2026 and in a second region, Massachusetts ([details](gap-scoring.md#second-region-massachusetts-20212026)):

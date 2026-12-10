@@ -1,5 +1,5 @@
 /** A random install id that stays the same across app launches, so the pilot's
- * experiments can follow one install over time (see docs/system-design.md, section 6).
+ * experiments can follow one install over time (see docs/experiment-plan.md).
  * It is made on the device, holds nothing about the person and is not linked to
  * their account. */
 export interface IdStorage {
