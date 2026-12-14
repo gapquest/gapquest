@@ -213,6 +213,37 @@ def test_two_regions_each_served_where_the_person_is(tmp_path):
     assert c.get("/v1/quests/us-ma:1:2:2").json()["region"] == "us-ma"
 
 
+def test_overlapping_boxes_go_to_the_nearest_centre(tmp_path):
+    """Maryland's box covers south-west New Jersey; people there get New Jersey."""
+    from gapquest_api.store import load_store
+
+    nj = json.loads(json.dumps(QUESTS))
+    md = json.loads(json.dumps(QUESTS))
+    md["region"] = {
+        "slug": "us-md",
+        "name": "Maryland, USA",
+        "bbox": [-79.49, 37.89, -75.05, 39.73],
+    }
+    for q in md["quests"]:
+        q["id"] = q["id"].replace("us-nj", "us-md")
+        q["region"] = "us-md"
+        q["lat"] -= 0.7  # Baltimore area
+        q["lon"] -= 2.1
+    # Maryland's folder sorts first, so a first-match pick would answer with it.
+    for slug, payload in (("a-us-md", md), ("b-us-nj", nj)):
+        (tmp_path / slug).mkdir()
+        (tmp_path / slug / "quests.json").write_text(json.dumps(payload))
+    store = load_store(tmp_path)
+    app.dependency_overrides[get_store] = lambda: store
+    c = TestClient(app)
+
+    salem_nj = c.get("/v1/quests", params={"lat": 39.57, "lon": -75.47}).json()
+    assert salem_nj["region"]["slug"] == "us-nj"
+    baltimore = c.get("/v1/quests", params={"lat": 39.29, "lon": -76.61}).json()
+    assert baltimore["region"]["slug"] == "us-md" and baltimore["count"] > 0
+    assert all(q["region"] == "us-md" for q in baltimore["quests"])
+
+
 def test_list_with_client_id_logs_impressions_in_rank_order(client, event_store):
     r = client.get("/v1/quests", params={"lat": 40.0, "lon": -74.5, "client_id": "install-0001"})
     body = r.json()

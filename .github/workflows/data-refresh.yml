@@ -34,7 +34,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        region: ${{ fromJSON(inputs.region && format('["{0}"]', inputs.region) || '["us-nj", "us-ma"]') }}
+        region: ${{ fromJSON(inputs.region && format('["{0}"]', inputs.region) || '["us-nj", "us-ma", "us-md"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
