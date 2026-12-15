@@ -56,9 +56,11 @@ From it, the job works out:
 * `info_gain`, the expected information gain of one visit, in bits
   ([`voi.py`](../ml/src/gapquest_ml/voi.py)).
 
-It keeps the top 3 species per cell by `info_gain` (with `p_find ≥ 0.02`), up to
-3,000 quests per region, and adds names and taxon groups. Points follow `info_gain`:
-the published quest with the most gain gets 100, the least gets 10.
+It keeps the best quests by `info_gain` (with `p_find ≥ 0.02`): at most 3 per cell,
+up to 3,000 per region, and each taxon group gets at most its share of the
+candidates (see "Quests shared among taxon groups" below). It adds names and taxon
+groups. Points follow `info_gain`: the published quest with the most gain gets 100,
+the least gets 10.
 
 If the model cannot be trained (for example, less than two years of records), the
 job falls back to the original rule: the top 3 per cell with `gap ≥ 0.15`, points
@@ -546,6 +548,44 @@ a person would make the visit. That needs data from the app: which quests people
 open, start, search and find (the quest events). The pipeline, gate and MLflow
 logging are in place, so retraining on those events is a change of training data,
 not a new system.
+
+## Quests shared among taxon groups (Maryland and New Jersey, 2024–2026)
+
+**Problem.** Maryland's first run published 82% bird quests, though birds are 42%
+of its records. Two things add up:
+
+* `p_find` is learned from what people already record. On Maryland's 2026 hold-out
+  the top predictions over-promised: birds 19% predicted, 10% found; plants 33%
+  predicted, 0.6% found. New Jersey's top predictions were close for both. So in
+  Maryland the label mostly says "a birder logged it", not "a searcher can find it"
+  (the same recording habit the detectability section corrects for).
+* Only the top 3,000 of about 260,000 candidates are published, and at that
+  extreme a small edge decides the mix. New Jersey's balance was luck of the cut:
+  its top 3,000 were 76% plants, but its top 50,000 were 58% birds.
+
+**Fix.** Each taxon group gets at most its share of the candidates (largest
+remainder), at most 3 per cell as before, and within a group the order is still
+by `info_gain`. Slots that quotas and the cell limit leave free go to the best
+remaining candidates ([`quests.py`](../jobs/src/gapquest_jobs/quests.py),
+`select_quests`).
+
+**Effect on the published mix (2026).** Maryland: birds 82% → 52%, plants 4% →
+36%, and 2,012 cells instead of 1,870. New Jersey: plants 76% → 43%, birds 23% →
+41%. Mean expected gain per quest falls 3–6%.
+
+**Effect on the offline test.** Realized bits per person's top 10 (compare-rankers,
+VOI ranker), without → with the shares. Its labels lean to birds the same way, so
+this is a strict test of the change:
+
+| Region | 2024 | 2025 | 2026 |
+|---|---|---|---|
+| Maryland | 0.604 → 0.658 | 0.773 → 0.761 | 0.535 → 0.529 |
+| New Jersey | 0.635 → 0.679 | 0.906 → 0.894 | 0.688 → 0.811 |
+
+Three years up (7–18%), three slightly down (1–2%): a more even mix costs nothing
+measurable. The weighted ranker barely moves. Full rows:
+[results/quest-mix-us-md-us-nj-2024-2026.json](results/quest-mix-us-md-us-nj-2024-2026.json).
+Earlier sections report mixes from before this change.
 
 ## Further evaluation
 

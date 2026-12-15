@@ -37,6 +37,64 @@ def taxon_group(kingdom: str | None, class_name: str | None) -> str:
     return "Other life"
 
 
+def group_quotas(counts: dict[str, int], limit: int) -> dict[str, int]:
+    """Share `limit` among groups in proportion to `counts` (largest remainder), never
+    more than a group has."""
+    total = sum(counts.values())
+    if total <= limit:
+        return dict(counts)
+    exact = {g: limit * n / total for g, n in counts.items()}
+    quota = {g: int(x) for g, x in exact.items()}
+    by_remainder = sorted(counts, key=lambda g: (quota[g] - exact[g], g))
+    for g in by_remainder[: limit - sum(quota.values())]:
+        quota[g] += 1
+    return {g: min(q, counts[g]) for g, q in quota.items()}
+
+
+def select_quests(
+    ranked: pl.DataFrame, per_cell: int, limit: int, balance: bool = True
+) -> pl.DataFrame:
+    """Best first, at most `per_cell` per cell, at most `limit` in all.
+
+    With `balance`, each taxon group also gets at most its share of the candidates
+    (see `group_quotas`). The gain the ranking uses comes from `p_find`, which is
+    learned from what people already record: where they record mostly birds, birds
+    look easier to find and would take nearly every slot (82% of Maryland's quests,
+    from 42% of its records). Sharing slots by the gaps each group has keeps that
+    recording habit from deciding what people are sent to look for; within a group
+    the order is still by gain. If quotas and the per-cell limit leave slots free,
+    the best remaining candidates fill them."""
+    quota = (
+        group_quotas(dict(ranked.group_by("taxon_group").len().iter_rows()), limit)
+        if balance
+        else None
+    )
+    in_cell: dict[tuple[int, int], int] = {}
+    in_group: dict[str, int] = {}
+    chosen: list[int] = []
+    left: list[int] = []
+    rows = ranked.select("cx", "cy", "taxon_group").iter_rows()
+    for i, (cx, cy, group) in enumerate(rows):
+        if len(chosen) == limit:
+            break
+        if in_cell.get((cx, cy), 0) >= per_cell:
+            continue
+        if quota is not None and in_group.get(group, 0) >= quota[group]:
+            left.append(i)
+            continue
+        in_cell[(cx, cy)] = in_cell.get((cx, cy), 0) + 1
+        in_group[group] = in_group.get(group, 0) + 1
+        chosen.append(i)
+    for i in left:  # fill free slots, best first
+        if len(chosen) == limit:
+            break
+        cx, cy = ranked["cx"][i], ranked["cy"][i]
+        if in_cell.get((cx, cy), 0) < per_cell:
+            in_cell[(cx, cy)] = in_cell.get((cx, cy), 0) + 1
+            chosen.append(i)
+    return ranked[sorted(chosen)]
+
+
 def build_quests(
     gaps: pl.DataFrame,
     records: pl.DataFrame,
@@ -46,12 +104,14 @@ def build_quests(
     per_cell: int = 3,
     limit: int = 3000,
     min_p_find: float = 0.02,
+    balance: bool = True,
 ) -> pl.DataFrame:
     """Pick the quests to publish.
 
     With `p_find` from the learned model (see `predict.py`), quests are the pairs
     with the highest expected information gain per visit, and points follow that
     gain. Without it, they are the pairs with the highest gap score, as before.
+    Either way, `balance` shares the slots among taxon groups (`select_quests`).
     """
     species = records.group_by("species_key").agg(
         pl.col("scientific_name").drop_nulls().first(),
@@ -85,20 +145,22 @@ def build_quests(
         )
         rank_by = "gap"
         points = 10 + 90 * pl.col("gap")
-    top = (
+    ranked = (
         gaps.sort([rank_by, "species_key", "cx", "cy"], descending=[True, False, False, False])
-        .group_by("cx", "cy", maintain_order=True)
-        .head(per_cell)
-        .head(limit)
-        .join(species, on="species_key", how="left")
+        .join(species, on="species_key", how="left", maintain_order="left")
+        .with_columns(
+            pl.struct("kingdom", "class_name")
+            .map_elements(
+                lambda r: taxon_group(r["kingdom"], r["class_name"]), return_dtype=pl.Utf8
+            )
+            .alias("taxon_group")
+        )
     )
+    top = select_quests(ranked, per_cell, limit, balance)
     names = common_names or {}
     return top.with_columns(
         pl.format("{}:{}:{}:{}", pl.lit(region.slug), "cx", "cy", "species_key").alias("id"),
         pl.lit(region.slug).alias("region"),
-        pl.struct("kingdom", "class_name")
-        .map_elements(lambda r: taxon_group(r["kingdom"], r["class_name"]), return_dtype=pl.Utf8)
-        .alias("taxon_group"),
         pl.col("species_key")
         .map_elements(lambda k: names.get(k), return_dtype=pl.Utf8)
         .alias("common_name"),
