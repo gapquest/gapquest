@@ -39,6 +39,7 @@ then load the quests for each region:
 ```bash
 uv run --env-file .env gapquest-jobs load --region us-nj
 uv run --env-file .env gapquest-jobs load --region us-ma
+uv run --env-file .env gapquest-jobs load --region us-md
 ```
 
 In **Authentication > URL Configuration**, set the **Site URL** to the Fly.io

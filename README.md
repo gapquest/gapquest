@@ -42,8 +42,8 @@ Full diagram and design notes: [docs/architecture.md](docs/architecture.md).
 ML/AI, MLOps, the recommendation method and what is new: [docs/system-design.md](docs/system-design.md).
 What is new about the recommender, with a worked example: [docs/novelty.md](docs/novelty.md).
 
-Regions: **New Jersey** and **Massachusetts**, USA. The API answers from the
-region the person is in (or the nearest one).
+Regions: **New Jersey**, **Massachusetts** and **Maryland**, USA. The API answers
+from the region the person is in (or the nearest one).
 
 ## Repository layout
 
@@ -79,7 +79,7 @@ npm run web          # browser
 Refresh the data yourself (takes about 15 minutes for one state):
 
 ```bash
-uv run gapquest-jobs refresh --region us-nj   # or us-ma
+uv run gapquest-jobs refresh --region us-nj   # or us-ma, us-md
 GAPQUEST_QUESTS_PATH=data/processed uv run uvicorn gapquest_api.main:app
 ```
 
@@ -138,7 +138,7 @@ Interactive docs at `/docs` when the API is running.
 
 ## Roadmap
 
-- [x] Gap model, quests and ranked API (New Jersey and Massachusetts)
+- [x] Gap model, quests and ranked API (New Jersey, Massachusetts and Maryland)
 - [x] Map + list app on iOS, Android and web
 - [x] Supabase storage and PostGIS queries, data checks (Pandera), versioned loads ([setup](docs/supabase.md))
 - [x] "Found it" / "Searched, not found" reports: quests update at once, absences export as Darwin Core ([how it works](docs/search-reports.md))

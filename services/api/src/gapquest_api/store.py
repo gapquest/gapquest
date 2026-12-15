@@ -128,6 +128,15 @@ def _distance_to_bbox(lat: float, lon: float, bbox: list[float]) -> float:
     return math.hypot(dlon, dlat)
 
 
+def _region_order(lat: float, lon: float, bbox: list[float]) -> tuple[float, float]:
+    """Sort key for picking a region: the box holding the point (or the nearest box);
+    where boxes overlap (Maryland's covers south-west New Jersey), the nearest centre."""
+    min_lon, min_lat, max_lon, max_lat = bbox
+    dlon = (lon - (min_lon + max_lon) / 2) * math.cos(math.radians(lat))
+    dlat = lat - (min_lat + max_lat) / 2
+    return _distance_to_bbox(lat, lon, bbox), math.hypot(dlon, dlat)
+
+
 class MultiRegionStore:
     def __init__(self, stores: list[JsonQuestStore]):
         if not stores:
@@ -138,7 +147,7 @@ class MultiRegionStore:
         """The region containing the point; if none does, the nearest one."""
         return min(
             self._stores.values(),
-            key=lambda s: _distance_to_bbox(lat, lon, s.meta()["region"]["bbox"]),
+            key=lambda s: _region_order(lat, lon, s.meta()["region"]["bbox"]),
         )
 
     def get(self, quest_id: str) -> dict[str, Any] | None:
@@ -237,7 +246,7 @@ class PostgresQuestStore:
         rows = self._region_rows()
         if not rows:
             raise LookupError("no regions loaded: run `gapquest-jobs load`")
-        row = min(rows, key=lambda r: _distance_to_bbox(lat, lon, self._region(r)["bbox"]))
+        row = min(rows, key=lambda r: _region_order(lat, lon, self._region(r)["bbox"]))
         meta = {
             "region": self._region(row),
             "generated_at": row["generated_at"].isoformat(timespec="seconds"),

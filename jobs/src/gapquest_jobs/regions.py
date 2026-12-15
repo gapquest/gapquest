@@ -36,6 +36,15 @@ REGIONS: dict[str, Region] = {
         gadm_gid="USA.22_1",
         bbox=(-73.51, 41.18, -69.86, 42.89),
     ),
+    # Third region: close to partners we can meet in person. Its box overlaps
+    # south-west New Jersey (and Delaware); the API settles overlaps by the nearest
+    # box centre, so people there still get New Jersey quests.
+    "us-md": Region(
+        slug="us-md",
+        name="Maryland, USA",
+        gadm_gid="USA.21_1",
+        bbox=(-79.49, 37.89, -75.05, 39.73),
+    ),
 }
 
 

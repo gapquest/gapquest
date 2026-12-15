@@ -227,10 +227,12 @@ flowchart TB
   2021 to 2026 and counts in how many years each claim held. It runs per region;
   New Jersey and Massachusetts are compared claim by claim in
   [gap-scoring.md](gap-scoring.md#second-region-massachusetts-20212026).
-* Two regions are live. The nightly workflow refreshes each one (a matrix job),
-  and the API loads every `<region>/quests.json` in its data folder and answers
-  from the region whose box holds the person, or the nearest one
-  (`GET /v1/regions` lists them). Search reports are kept per region.
+* Three regions are live: New Jersey, Massachusetts and Maryland. The nightly
+  workflow refreshes each one (a matrix job), and the API loads every
+  `<region>/quests.json` in its data folder and answers from the region whose box
+  holds the person, or the nearest one (`GET /v1/regions` lists them). Boxes can
+  overlap (Maryland's covers south-west New Jersey); then the box whose centre is
+  nearest wins. Search reports are kept per region.
 * A model that passes is registered as `gapquest-p-find-<region>` with the alias
   `champion`. It is one scikit-learn estimator (boosted trees plus a centred
   isotonic calibration map),
