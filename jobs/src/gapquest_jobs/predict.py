@@ -10,14 +10,15 @@ production:
    current gap.
 
 3. Calibrate: the model trained one year earlier (labels from Y-1) is scored on
-   year Y, and a centred isotonic map (an increasing step function, with the
-   step centres joined by straight lines) learns how its probabilities compare
-   with what was found. The model's errors repeat from year to year, so the same
-   map is applied to the new model's predictions. The map changes the numbers,
-   not the order of the pairs, and (unlike plain isotonic) does not tie
-   neighbours, so the top quests keep different `p_find` values. It was the
-   closest to what was found among the top predictions in both regions (see
-   `calibration.py` and docs/gap-scoring.md).
+   year Y, and a Platt map (a logistic regression on the score's log-odds, two
+   numbers) learns how its probabilities compare with what was found. The
+   model's errors repeat from year to year, so the same map is applied to the new
+   model's predictions. The map changes the numbers, not the order of the pairs,
+   and does not tie neighbours. Across 12 region-years (three states, 2023-2026)
+   it had the lowest log loss, Brier score and calibration error, and its top
+   predictions were the closest to what was found; the centred isotonic map served
+   before bent too far at the top when the new model scored higher than the old
+   one (Maryland 2026). See `calibration.py` and docs/gap-scoring.md.
    Needs three years of records; with fewer, `p_find` is left uncalibrated.
 
 The result, `p_find`, answers "if someone looks in this cell, will they record this
@@ -45,6 +46,9 @@ log = logging.getLogger(__name__)
 # Types inside a saved PFindEstimator that are not standard scikit-learn estimators.
 # MLflow stores scikit-learn models with skops, which only loads types it is told to
 # trust; this is that list.
+# The map production serves; `calibration_report` compares all of them.
+SERVED_CALIBRATION = "platt"
+
 TRUSTED_TYPES = [
     "gapquest_jobs.predict.PFindEstimator",
     "gapquest_jobs.calibration.Calibrator",
@@ -115,7 +119,7 @@ def train_p_find(
     params: GapParams | None = None,
     min_label_effort: int = 5,
     seed: int = 7,
-    calibration: str | None = "centred",
+    calibration: str | None = SERVED_CALIBRATION,
 ) -> PFindModel | None:
     """Train on the latest year and calibrate with the previous model's errors on it.
     Returns None if there is too little history."""
@@ -161,12 +165,12 @@ def predict_p_find(
     params: GapParams | None = None,
     min_label_effort: int = 5,
     seed: int = 7,
-    calibration: str | None = "centred",
+    calibration: str | None = SERVED_CALIBRATION,
     model: PFindModel | None = None,
 ) -> pl.DataFrame:
     """Add `p_find` to `gaps` (scored from all `records`). Trains a model unless one is
     given. `p_find` is null if there is too little history to train on.
-    `calibration` is "centred", "isotonic", "platt" or None."""
+    `calibration` is "platt", "centred", "isotonic" or None."""
     params = params or GapParams()
     model = model or train_p_find(records, lat0, params, min_label_effort, seed, calibration)
     if model is None:

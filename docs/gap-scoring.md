@@ -198,7 +198,7 @@ many different `p_find` values the 1,000 most confident pairs get:
   values, and in Massachusetts all 3,000 published quests got the same `p_find`
   (0.169), so the model no longer told them apart. This held in every year and
   both regions of the backtest (3 to 17 values in the top 1,000).
-* **Centred isotonic is served.** It keeps the isotonic level (calibration error
+* **Centred isotonic was served** (until December 2026; see the update below). It keeps the isotonic level (calibration error
   0.0034 against 0.0037) and the model's full order (AUC 0.779, as with no map),
   and its top 1,000 were the closest to what was found (12.8% against 13.7%; in
   Massachusetts 8.9% against 9.0%). Above the centre of the top step there is no
@@ -208,7 +208,45 @@ many different `p_find` values the 1,000 most confident pairs get:
 
 The nightly job therefore trains on the latest year L and learns the map from the
 model trained on L-1, scored on L ([`predict.py`](../jobs/src/gapquest_jobs/predict.py)).
-Run the comparison with `uv run gapquest-jobs calibration --region us-nj` (or `us-ma`).
+Run the comparison with `uv run gapquest-jobs calibration --region us-nj` (or `us-ma`,
+`us-md`).
+
+### Update, December 2026: Platt is served
+
+Maryland showed a weakness of the centred map. In 2026 the newest model scored its
+top pairs higher than the older model had, and the map, learned on the older
+model's scores, pushed them higher still: its top 1,000 were predicted at 30% and
+found at 12%, worse than no map (25%). The comparison was repeated on 12
+region-years (New Jersey, Massachusetts and Maryland, 2023–2026), newest model
+plus each map:
+
+| Map | Mean log loss | Best log loss | Mean ECE | Mean top-1,000 gap (predicted − found) | Different values in top 1,000 |
+| --- | --- | --- | --- | --- | --- |
+| None | 0.1044 | 3 of 12 | 0.0057 | 0.071 | 915 |
+| Centred isotonic (served before) | 0.1064 | 1 of 12 | 0.0050 | 0.033 | 867 |
+| **Platt (served now)** | **0.1040** | **8 of 12** | **0.0048** | **0.030** | 913 |
+| Isotonic | 0.1066 | 0 of 12 | 0.0049 | 0.032 | 3–36 |
+
+AUC is the same for all (the maps keep the order). Platt's Brier score was also
+best (7 of 12). Being two numbers, it cannot bend at the top. That is why it
+looked too high in New Jersey 2026 alone (above), but over 12 region-years it was
+closer at the top than the centred map, and it never pushed predictions the wrong
+way.
+
+Effect on recommendations (compare-rankers, VOI bits per person's top 10, centred
+→ Platt): Maryland 0.658 → 0.690, 0.761 → 0.830, 0.529 → 0.627 (2024–2026); New
+Jersey 0.679 → 0.721, 0.894 → 0.982, 0.811 → 0.784; Massachusetts 0.789 → 0.814,
+0.583 → 0.613, 0.523 → 0.547. Better in 8 of 9.
+
+Still open: the quests a person is shown remain too optimistic (Maryland 2026:
+mean `p_find` 0.21 shown, 8.4% found; 0.195 and 5.0% with the centred map). Part
+is selection: picking the highest predictions also picks the ones that are too high.
+
+The served map is one setting, `SERVED_CALIBRATION` in
+[`predict.py`](../jobs/src/gapquest_jobs/predict.py); the backtest's calibration
+claims follow it. Full rows:
+[results/calibration-platt-vs-centred-2023-2026.json](results/calibration-platt-vs-centred-2023-2026.json).
+Sections below that name the centred map report results from before this change.
 It needs three years of records; with fewer, `p_find` is not calibrated.
 
 ## Detectability per species (New Jersey, 2026)

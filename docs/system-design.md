@@ -234,8 +234,8 @@ flowchart TB
   overlap (Maryland's covers south-west New Jersey); then the box whose centre is
   nearest wins. Search reports are kept per region.
 * A model that passes is registered as `gapquest-p-find-<region>` with the alias
-  `champion`. It is one scikit-learn estimator (boosted trees plus a centred
-  isotonic calibration map),
+  `champion`. It is one scikit-learn estimator (boosted trees plus a Platt
+  calibration map),
   saved with skops and an explicit list of trusted types, not pickle.
 * Each `quests.json` names the model behind it: training year, pair counts,
   calibration, gate result, and the MLflow run and registry version when tracked.

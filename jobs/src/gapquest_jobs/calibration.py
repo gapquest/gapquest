@@ -10,12 +10,13 @@ did not train on. Three maps are compared:
 
 * isotonic regression: any increasing step function (flexible, can overfit);
 * centred isotonic: the same fit, but with straight lines joining the centres of
-  its flat steps, so it rises everywhere (served; see below);
-* Platt scaling: a logistic regression on the score's log-odds (smooth, 2 numbers).
+  its flat steps, so it rises everywhere (served until December 2026);
+* Platt scaling: a logistic regression on the score's log-odds (smooth, 2 numbers;
+  served now, see below).
 
 All are increasing, so they never reverse the model's order of pairs.
 
-Why centred isotonic is served: the plain isotonic map ties neighbours, and its
+Why centred isotonic was served: the plain isotonic map ties neighbours, and its
 top step is the widest because few pairs score that high. Quests come from the
 top, so in Massachusetts 2026 all 3,000 quests got the same `p_find` (0.169) and
 the model no longer told them apart; the top 1,000 test pairs held only 3 to 13
@@ -23,6 +24,14 @@ different values in every year tested. Joining the step centres keeps the
 isotonic level (same calibration error, within 0.001) and the model's full order
 (the same AUC as no map), and its top-1,000 prediction was the closest to what
 was found in both regions.
+
+Why Platt is served now: in Maryland 2026 the newest model scored its top pairs
+higher than the older model did, and the centred map, learned on the older
+model's scores, pushed them higher still (30% predicted, 12% found). Across 12
+region-years (New Jersey, Massachusetts and Maryland, 2023-2026) Platt had the
+lowest mean log loss (best in 8 of 12), Brier score and calibration error, the
+smallest top-1,000 gap between predicted and found, and as many distinct top
+values as no map. Being two numbers, it cannot bend at the top.
 
 Result on New Jersey 2026: training a model one year older and calibrating it
 loses more ranking quality than calibration gains. Best is the newest model with
@@ -36,7 +45,8 @@ The experiment (`calibration_report`) tests every option on a hidden year Y:
 * `isotonic`, `centred`, `platt`: model trained on Y-2, map learned on Y-1;
 * `current_isotonic`, `current_centred`, `current_platt`: model trained on Y-1,
   with the map learned from the Y-2 model's errors on Y-1 (assumes the errors
-  repeat year to year). `current_centred` is what production serves.
+  repeat year to year). `current_<SERVED_CALIBRATION>` (see `predict.py`) is what
+  production serves.
 """
 
 from __future__ import annotations
