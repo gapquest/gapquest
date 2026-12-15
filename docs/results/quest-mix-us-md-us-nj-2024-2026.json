@@ -1,0 +1,132 @@
+{
+  "what": "Realized bits per simulated user (top 10, 300 users, 25 km), compare-rankers, with quests shared among taxon groups (balance=true) or not (balance=false).",
+  "records": "GBIF occurrence search, 10,000 per year cap, refreshed 2026-12-14",
+  "published_mix_2026": {
+    "us-md": {
+      "before": {
+        "Birds": 0.82,
+        "Mammals": 0.13,
+        "Plants": 0.04
+      },
+      "after": {
+        "Birds": 0.52,
+        "Plants": 0.36,
+        "Mammals": 0.05,
+        "Insects": 0.03,
+        "Fungi": 0.02
+      }
+    },
+    "us-nj": {
+      "before": {
+        "Plants": 0.76,
+        "Birds": 0.23,
+        "Mammals": 0.01
+      },
+      "after": {
+        "Plants": 0.43,
+        "Birds": 0.41,
+        "Mammals": 0.05,
+        "Fungi": 0.03,
+        "Insects": 0.02
+      }
+    }
+  },
+  "rows": [
+    {
+      "region": "us-md",
+      "year": 2024,
+      "balance": false,
+      "weighted": 0.287,
+      "voi_fixed": 0.502,
+      "voi": 0.604
+    },
+    {
+      "region": "us-md",
+      "year": 2024,
+      "balance": true,
+      "weighted": 0.283,
+      "voi_fixed": 0.539,
+      "voi": 0.658
+    },
+    {
+      "region": "us-md",
+      "year": 2025,
+      "balance": false,
+      "weighted": 0.272,
+      "voi_fixed": 0.765,
+      "voi": 0.773
+    },
+    {
+      "region": "us-md",
+      "year": 2025,
+      "balance": true,
+      "weighted": 0.271,
+      "voi_fixed": 0.755,
+      "voi": 0.761
+    },
+    {
+      "region": "us-md",
+      "year": 2026,
+      "balance": false,
+      "weighted": 0.193,
+      "voi_fixed": 0.522,
+      "voi": 0.535
+    },
+    {
+      "region": "us-md",
+      "year": 2026,
+      "balance": true,
+      "weighted": 0.191,
+      "voi_fixed": 0.502,
+      "voi": 0.529
+    },
+    {
+      "region": "us-nj",
+      "year": 2024,
+      "balance": false,
+      "weighted": 0.301,
+      "voi_fixed": 0.549,
+      "voi": 0.635
+    },
+    {
+      "region": "us-nj",
+      "year": 2024,
+      "balance": true,
+      "weighted": 0.302,
+      "voi_fixed": 0.629,
+      "voi": 0.679
+    },
+    {
+      "region": "us-nj",
+      "year": 2025,
+      "balance": false,
+      "weighted": 0.364,
+      "voi_fixed": 0.844,
+      "voi": 0.906
+    },
+    {
+      "region": "us-nj",
+      "year": 2025,
+      "balance": true,
+      "weighted": 0.359,
+      "voi_fixed": 0.886,
+      "voi": 0.894
+    },
+    {
+      "region": "us-nj",
+      "year": 2026,
+      "balance": false,
+      "weighted": 0.248,
+      "voi_fixed": 0.733,
+      "voi": 0.688
+    },
+    {
+      "region": "us-nj",
+      "year": 2026,
+      "balance": true,
+      "weighted": 0.237,
+      "voi_fixed": 0.787,
+      "voi": 0.811
+    }
+  ]
+}

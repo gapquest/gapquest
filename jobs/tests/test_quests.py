@@ -5,7 +5,7 @@ import polars as pl
 from gapquest_jobs.cli import main
 from gapquest_jobs.gaps import score_gaps
 from gapquest_jobs.gbif import fetch_vernacular_names, iter_occurrences
-from gapquest_jobs.quests import build_quests, taxon_group
+from gapquest_jobs.quests import build_quests, group_quotas, select_quests, taxon_group
 from gapquest_jobs.regions import get_region
 
 from .conftest import LAT0
@@ -28,6 +28,45 @@ def test_build_quests(make_records):
     assert top["taxon_group"] == "Birds"
     assert 10 <= top["points"] <= 100
     assert top["id"].startswith("us-nj:")
+
+
+def test_group_quotas_share_slots_by_candidates():
+    assert group_quotas({"Birds": 600, "Plants": 300, "Fungi": 100}, 10) == {
+        "Birds": 6,
+        "Plants": 3,
+        "Fungi": 1,
+    }
+    q = group_quotas({"Birds": 5, "Plants": 3, "Fungi": 2}, 7)  # 3.5, 2.1, 1.4
+    assert sum(q.values()) == 7 and q["Birds"] == 4
+    assert group_quotas({"Birds": 2, "Plants": 1}, 10) == {"Birds": 2, "Plants": 1}
+
+
+def _ranked(groups: list[str], cells: list[int] | None = None) -> pl.DataFrame:
+    """Candidates already in best-first order."""
+    cells = cells or list(range(len(groups)))
+    return pl.DataFrame({"cx": cells, "cy": [0] * len(groups), "taxon_group": groups})
+
+
+def test_select_quests_keeps_a_group_from_taking_every_slot():
+    ranked = _ranked(["Birds"] * 6 + ["Plants"] * 4)  # birds rank first
+    before = select_quests(ranked, per_cell=3, limit=5, balance=False)
+    assert before["taxon_group"].to_list() == ["Birds"] * 5
+    after = select_quests(ranked, per_cell=3, limit=5)
+    assert after["taxon_group"].value_counts().sort("taxon_group").rows() == [
+        ("Birds", 3),
+        ("Plants", 2),
+    ]
+    assert after["taxon_group"].to_list() == ["Birds"] * 3 + ["Plants"] * 2  # still best first
+
+
+def test_select_quests_fills_slots_the_cell_limit_frees():
+    # Plants' quota is 2, but both plants share cell 9 with per_cell=1: one is
+    # skipped and its slot goes to the next best bird.
+    ranked = _ranked(["Birds", "Plants", "Plants", "Birds", "Birds"], [0, 9, 9, 1, 2])
+    picked = select_quests(ranked, per_cell=1, limit=4)
+    assert picked.height == 4
+    assert picked["taxon_group"].to_list() == ["Birds", "Plants", "Birds", "Birds"]
+    assert picked.select("cx", "cy").is_unique().all()
 
 
 def test_cli_with_local_records(tmp_path, make_records):
