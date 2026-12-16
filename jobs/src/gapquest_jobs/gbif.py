@@ -11,6 +11,7 @@ Docs: https://techdocs.gbif.org/en/openapi/v1/occurrence
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import random
 import re
@@ -60,17 +61,20 @@ def _row(r: dict) -> dict | None:
 
 
 MAX_WAIT = 60.0  # seconds, longest single wait between retries
+PAGE_PAUSE = 0.5  # seconds between pages, to stay under GBIF's rate limit
 
 
 def _wait(resp: httpx.Response | None, attempt: int) -> float:
-    """Seconds to wait before retrying. A rate limit (429) waits what GBIF asks
-    (Retry-After) or backs off from 5 s; other errors back off from 1 s. Up to a
-    quarter is added at random, so parallel region jobs do not retry in step."""
+    """Seconds to wait before retrying. A rate limit (429) backs off from 5 s,
+    doubling each time, and never waits less than GBIF asks (Retry-After): GBIF
+    asks for only 3-4 s, and taking that at its word gave up after about 25 s of
+    refusals, which failed every region one night. Other errors back off from
+    1 s. Up to a quarter is added at random, so parallel region jobs do not retry
+    in step."""
     if resp is not None and resp.status_code == 429:
-        try:
-            base = float(resp.headers.get("Retry-After", ""))
-        except ValueError:
-            base = 5.0 * 2**attempt
+        base = 5.0 * 2**attempt
+        with contextlib.suppress(ValueError):
+            base = max(base, float(resp.headers.get("Retry-After", "")))
     else:
         base = float(2**attempt)
     base = min(base, MAX_WAIT)
@@ -125,6 +129,7 @@ def iter_occurrences(client: httpx.Client, region: Region, year: int, cap: int) 
         if page.get("endOfRecords", True):
             break
         offset += PAGE
+        time.sleep(PAGE_PAUSE)
 
 
 def fetch_region(

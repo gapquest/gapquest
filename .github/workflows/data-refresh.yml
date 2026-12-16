@@ -68,7 +68,7 @@ jobs:
     needs: mlflow-init
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 120 # GBIF rate limits can stretch one region to 40+ minutes
     env:
       # Optional repository secret. When set, reports are read from Supabase and
       # the new quests are loaded there; when not, the job only uploads artifacts.
