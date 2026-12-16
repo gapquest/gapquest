@@ -12,6 +12,7 @@ Docs: https://techdocs.gbif.org/en/openapi/v1/occurrence
 from __future__ import annotations
 
 import logging
+import random
 import re
 import time
 from collections.abc import Iterator
@@ -58,18 +59,48 @@ def _row(r: dict) -> dict | None:
     }
 
 
-def _get(client: httpx.Client, url: str, params: dict, retries: int = 4) -> dict:
+MAX_WAIT = 60.0  # seconds, longest single wait between retries
+
+
+def _wait(resp: httpx.Response | None, attempt: int) -> float:
+    """Seconds to wait before retrying. A rate limit (429) waits what GBIF asks
+    (Retry-After) or backs off from 5 s; other errors back off from 1 s. Up to a
+    quarter is added at random, so parallel region jobs do not retry in step."""
+    if resp is not None and resp.status_code == 429:
+        try:
+            base = float(resp.headers.get("Retry-After", ""))
+        except ValueError:
+            base = 5.0 * 2**attempt
+    else:
+        base = float(2**attempt)
+    base = min(base, MAX_WAIT)
+    return base + random.uniform(0, base / 4)
+
+
+def _get(client: httpx.Client, url: str, params: dict, retries: int = 8) -> dict:
+    """GET JSON, retrying rate limits, server errors and network errors. Eight
+    tries wait up to about five minutes in all: GBIF rate-limits bursts (three
+    regions download at once), and one refusal used to fail the whole night."""
     for attempt in range(retries):
+        resp = None
         try:
             resp = client.get(url, params=params, timeout=60)
             if resp.status_code == 429 or resp.status_code >= 500:
-                raise httpx.HTTPStatusError("retryable", request=resp.request, response=resp)
+                raise httpx.HTTPStatusError(
+                    f"HTTP {resp.status_code}", request=resp.request, response=resp
+                )
             resp.raise_for_status()
             return resp.json()
         except (httpx.HTTPError, ValueError):
             if attempt == retries - 1:
                 raise
-            time.sleep(2**attempt)
+            wait = _wait(resp, attempt)
+            log.warning(
+                "GBIF %s, retrying in %.0f s",
+                resp.status_code if resp is not None else "error",
+                wait,
+            )
+            time.sleep(wait)
     raise RuntimeError("unreachable")
 
 
