@@ -2,6 +2,7 @@ import json
 
 import httpx
 import polars as pl
+import pytest
 from gapquest_jobs.cli import main
 from gapquest_jobs.gaps import score_gaps
 from gapquest_jobs.gbif import fetch_vernacular_names, iter_occurrences
@@ -103,6 +104,38 @@ def test_gbif_paging_and_parsing():
     assert len(rows) == 2 and len(calls) == 2
     assert calls[0]["gadmGid"] == "USA.31_1"
     assert pl.DataFrame(rows)["species_key"].to_list() == [7, 7]
+
+
+def test_gbif_waits_out_rate_limits(monkeypatch):
+    import gapquest_jobs.gbif as gbif
+
+    waits = []
+    monkeypatch.setattr(gbif.time, "sleep", waits.append)
+    monkeypatch.setattr(gbif.random, "uniform", lambda a, b: 0.0)
+    replies = iter(
+        [
+            httpx.Response(429, headers={"Retry-After": "30"}),
+            httpx.Response(429),
+            httpx.Response(503),
+            httpx.Response(200, json={"ok": True}),
+        ]
+    )
+    client = httpx.Client(transport=httpx.MockTransport(lambda request: next(replies)))
+    assert gbif._get(client, "https://api.gbif.org/v1/x", {}) == {"ok": True}
+    # GBIF's Retry-After, then the 429 back-off (5 s x 2), then the error back-off (4 s).
+    assert waits == [30.0, 10.0, 4.0]
+
+
+def test_gbif_gives_up_after_the_last_try(monkeypatch):
+    import gapquest_jobs.gbif as gbif
+
+    waits = []
+    monkeypatch.setattr(gbif.time, "sleep", waits.append)
+    client = httpx.Client(transport=httpx.MockTransport(lambda request: httpx.Response(429)))
+    with pytest.raises(httpx.HTTPStatusError):
+        gbif._get(client, "https://api.gbif.org/v1/x", {}, retries=8)
+    assert len(waits) == 7 and max(waits) <= gbif.MAX_WAIT * 1.25
+    assert sum(waits) >= 5 * (1 + 2 + 4 + 8) + 3 * 60  # about five minutes in all
 
 
 def test_vernacular_names_prefers_english():
