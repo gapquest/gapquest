@@ -51,6 +51,7 @@ Settings (in the workflow):
 | `GAPQUEST_MLFLOW_ARTIFACTS` | `s3://mlflow`: each experiment keeps its files under this bucket |
 | `MLFLOW_S3_ENDPOINT_URL` | `<Supabase project URL>/storage/v1/s3` |
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | from the secrets `MLFLOW_S3_ACCESS_KEY_ID`, `MLFLOW_S3_SECRET_ACCESS_KEY` |
+| `MLFLOW_SQLALCHEMYSTORE_POOLCLASS` | `NullPool`: the Supabase pooler allows only 15 clients per database, and MLflow's default pool can hold 15 connections on its own. With `NullPool` a connection is open only while MLflow writes |
 
 Supabase Storage's S3 API rejects batch deletes, so pruning deletes files one by
 one (`tracking.delete_files`).
@@ -81,11 +82,13 @@ set -a; source .env; set +a
 export GAPQUEST_MLFLOW_DATABASE=mlflow
 export MLFLOW_S3_ENDPOINT_URL=https://<project-ref>.supabase.co/storage/v1/s3
 export AWS_ACCESS_KEY_ID=... AWS_SECRET_ACCESS_KEY=... AWS_DEFAULT_REGION=us-east-1
-uv run mlflow ui --backend-store-uri "$(uv run python -c \
+export MLFLOW_SQLALCHEMYSTORE_POOLCLASS=NullPool
+uv run mlflow ui --port 5001 --backend-store-uri "$(uv run python -c \
   'from gapquest_jobs.tracking import tracking_uri; print(tracking_uri())')"
 ```
 
-Then open http://localhost:5000. Each region has an experiment
+Then open http://localhost:5001 (on a Mac, port 5000 belongs to AirPlay).
+Each region has an experiment
 `gapquest/<region>/refresh`; the model registry lists `gapquest-p-find-<region>`.
 
 ## Local development

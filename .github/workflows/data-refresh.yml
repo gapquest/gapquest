@@ -36,6 +36,10 @@ env:
   MLFLOW_S3_ENDPOINT_URL: ${{ vars.EXPO_PUBLIC_SUPABASE_URL }}/storage/v1/s3
   AWS_DEFAULT_REGION: us-east-1
   MLFLOW_DISABLE_AGENT_HINT: "1"
+  # The Supabase pooler allows 15 clients per database. MLflow's default pool
+  # keeps up to 15 connections per job, so three regions at once used them all.
+  # NullPool opens a connection only while MLflow is writing.
+  MLFLOW_SQLALCHEMYSTORE_POOLCLASS: NullPool
 
 jobs:
   mlflow-init:
