@@ -126,6 +126,20 @@ def test_gbif_waits_out_rate_limits(monkeypatch):
     assert waits == [30.0, 10.0, 4.0]
 
 
+def test_gbif_short_retry_after_still_backs_off(monkeypatch):
+    """GBIF asks for 3 s each time; taking it at its word gave up within ~25 s."""
+    import gapquest_jobs.gbif as gbif
+
+    waits = []
+    monkeypatch.setattr(gbif.time, "sleep", waits.append)
+    monkeypatch.setattr(gbif.random, "uniform", lambda a, b: 0.0)
+    limited = httpx.Response(429, headers={"Retry-After": "3"})
+    client = httpx.Client(transport=httpx.MockTransport(lambda request: limited))
+    with pytest.raises(httpx.HTTPStatusError):
+        gbif._get(client, "https://api.gbif.org/v1/x", {}, retries=8)
+    assert waits == [5.0, 10.0, 20.0, 40.0, 60.0, 60.0, 60.0]
+
+
 def test_gbif_gives_up_after_the_last_try(monkeypatch):
     import gapquest_jobs.gbif as gbif
 
