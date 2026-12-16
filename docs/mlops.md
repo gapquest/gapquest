@@ -1,0 +1,86 @@
+# MLflow in production
+
+Every night the data refresh trains a `p_find` model for each region, tests it
+against the hand-built gap model (the promotion gate), and tests the learned
+ranker against the VOI formula. MLflow keeps a permanent record of each of those
+runs, so for any day we can say which model served, how it scored, and on what
+code and data it was built.
+
+## What is kept, and where
+
+| What | Where | Kept |
+|---|---|---|
+| Each night's run, per region: settings, metrics (AUC, gate lift, ranker bits), tags (git commit, fingerprint of the records, gate pass/fail), reports | Supabase Postgres, schema `mlflow` | For good (about 100 rows a run) |
+| Registered model `gapquest-p-find-<region>`, alias `champion` | Supabase Postgres, schema `mlflow` | For good |
+| Model files (about 0.8 MB a region a night) | Supabase Storage, private bucket `mlflow` | Last 30 days, every `champion`, and the first model of each month |
+
+There is no MLflow server. The nightly job writes to the database and the bucket
+directly. The `mlflow` schema is not exposed through the app's API, and app users
+have no access to it or to the bucket.
+
+The retention keeps storage small: about 100 MB in a steady state for three
+regions, against 1 GB on Supabase's free plan. The run records (the evidence) are
+never deleted. A pruned model can be rebuilt from its run: the run records the git
+commit and the records' fingerprint.
+
+## How the nightly job uses it
+
+In [`.github/workflows/data-refresh.yml`](../.github/workflows/data-refresh.yml):
+
+1. `mlflow-init` creates or upgrades MLflow's tables once, before the region jobs
+   run in parallel.
+2. Each region's `refresh` runs with `--track`.
+3. `mlflow-prune` deletes model files that are no longer kept.
+
+Tracking is on only when the two storage key secrets are set. If MLflow is not
+ready (for example, the schema is missing), `mlflow-init` fails, GitHub emails the
+owner, and quests still refresh without tracking.
+
+Settings (in the workflow):
+
+| Name | Value |
+|---|---|
+| `GAPQUEST_MLFLOW_SCHEMA` | `mlflow`: runs go to this schema of the `DATABASE_URL` database, so no second copy of the database password is needed |
+| `GAPQUEST_MLFLOW_ARTIFACTS` | `s3://mlflow`: each experiment keeps its files under this bucket |
+| `MLFLOW_S3_ENDPOINT_URL` | `<Supabase project URL>/storage/v1/s3` |
+| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | from the secrets `MLFLOW_S3_ACCESS_KEY_ID`, `MLFLOW_S3_SECRET_ACCESS_KEY` |
+
+Supabase Storage's S3 API rejects batch deletes, so pruning deletes files one by
+one (`tracking.delete_files`).
+
+## Set it up (once)
+
+1. Apply the migration that creates the schema and the bucket:
+   `supabase db push --remote`
+   ([`20261217000000_mlflow.sql`](../supabase/migrations/20261217000000_mlflow.sql)).
+2. In Supabase, **Storage > S3 Configuration > Access keys > New access key**.
+   Name it `github-mlflow`. Copy the key ID and the secret (the secret is shown
+   once).
+3. In GitHub, **gapquest/gapquest > Settings > Secrets and variables > Actions**,
+   add two secrets: `MLFLOW_S3_ACCESS_KEY_ID` and `MLFLOW_S3_SECRET_ACCESS_KEY`.
+4. Run **Actions > Data refresh > Run workflow**, and check that `mlflow-init`,
+   the three `refresh` jobs and `mlflow-prune` pass.
+
+## Look at the runs
+
+On your computer, with `DATABASE_URL` in `.env` and the same S3 key:
+
+```bash
+uv sync --all-packages --extra tracking
+set -a; source .env; set +a
+export GAPQUEST_MLFLOW_SCHEMA=mlflow
+export MLFLOW_S3_ENDPOINT_URL=https://<project-ref>.supabase.co/storage/v1/s3
+export AWS_ACCESS_KEY_ID=... AWS_SECRET_ACCESS_KEY=... AWS_DEFAULT_REGION=us-east-1
+uv run mlflow ui --backend-store-uri "$(uv run python -c \
+  'from gapquest_jobs.tracking import tracking_uri; print(tracking_uri())')"
+```
+
+Then open http://localhost:5000. Each region has an experiment
+`gapquest/<region>/refresh`; the model registry lists `gapquest-p-find-<region>`.
+
+## Local development
+
+Without these settings, `--track` writes to a local `mlflow.db` and `mlruns/`, as
+before. To test the production setup on your computer, start local Supabase
+(`supabase start`): it has the same Storage S3 API, and `supabase status` shows its
+S3 keys.

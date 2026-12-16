@@ -108,6 +108,8 @@ uv run gapquest-jobs evaluate --track      # also: calibration, compare-rankers,
 uv run mlflow ui --backend-store-uri sqlite:///mlflow.db   # → http://localhost:5000
 ```
 
+In production every nightly refresh is tracked in Supabase: [docs/mlops.md](docs/mlops.md).
+
 Every refresh runs a promotion gate first: the learned model is used only if it
 beats the baselines on the hold-out test.
 

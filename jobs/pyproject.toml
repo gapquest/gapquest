@@ -23,6 +23,7 @@ gapquest-jobs = "gapquest_jobs.cli:main"
 
 [project.optional-dependencies]
 tracking = [
+    "boto3>=1.35",
     "mlflow>=3",
 ]
 

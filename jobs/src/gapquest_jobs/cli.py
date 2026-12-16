@@ -461,6 +461,31 @@ def run_db_size(args: argparse.Namespace) -> None:
         raise SystemExit(1)
 
 
+def run_mlflow_init(args: argparse.Namespace) -> None:
+    """Create or upgrade MLflow's tables once, before the region jobs run in
+    parallel (MLflow does this on first use, and parallel first uses race)."""
+    import mlflow
+
+    from .tracking import tracking_uri
+
+    mlflow.set_tracking_uri(tracking_uri())
+    mlflow.MlflowClient().search_experiments(max_results=1)
+    print("MLflow tracking store is ready")
+
+
+def run_mlflow_prune(args: argparse.Namespace) -> None:
+    from .tracking import prune_models
+
+    pruned = prune_models(keep_days=args.keep_days, dry_run=args.dry_run)
+    verb = "would delete" if args.dry_run else "deleted"
+    print(
+        f"{verb} the files of {len(pruned)} old model versions (kept: last "
+        f"{args.keep_days} days, champions, first of each month)"
+    )
+    for name, version in pruned:
+        print(f"  {name} v{version}")
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="gapquest-jobs")
     common = argparse.ArgumentParser(add_help=False)
@@ -620,6 +645,16 @@ def main(argv: list[str] | None = None) -> None:
     )
     ds.add_argument("--warn-mb", type=float, default=400, help="fail above this size")
     ds.set_defaults(func=run_db_size)
+    mi = sub.add_parser("mlflow-init", parents=[common], help="create or upgrade MLflow's tables")
+    mi.set_defaults(func=run_mlflow_init)
+    mp = sub.add_parser(
+        "mlflow-prune",
+        parents=[common],
+        help="delete old model files from MLflow (needs MLFLOW_TRACKING_URI)",
+    )
+    mp.add_argument("--keep-days", type=int, default=30, help="keep every model this recent")
+    mp.add_argument("--dry-run", action="store_true", help="list, do not delete")
+    mp.set_defaults(func=run_mlflow_prune)
     args = parser.parse_args(argv)
     args.tracker = Tracker(enabled=args.track)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
