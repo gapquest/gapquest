@@ -23,6 +23,7 @@ import polars as pl
 from .calibration import calibration_report
 from .detectability import DetectParams, detectability_report
 from .evaluate import EvalConfig, evaluate
+from .predict import SERVED_CALIBRATION
 from .promotion import promotion_gate
 from .ranker import ranker_test
 from .regions import Region
@@ -48,18 +49,18 @@ CLAIMS: list[tuple[str, str, Callable[[dict], bool]]] = [
     ),
     (
         "calibration_helps",
-        "Served calibration map (centred isotonic) lowers calibration error (ECE)",
-        lambda r: r["ece_centred"] < r["ece_raw"],
+        "Served calibration map lowers calibration error (ECE)",
+        lambda r: r["ece_served"] < r["ece_raw"],
     ),
     (
         "calibration_keeps_auc",
         "Calibration costs at most 0.005 AUC",
-        lambda r: r["auc_centred"] >= r["auc_gbm"] - 0.005,
+        lambda r: r["auc_served"] >= r["auc_gbm"] - 0.005,
     ),
     (
         "calibration_keeps_top_apart",
         "Served map keeps the top 1,000 predictions apart (at least 80% as many values as raw)",
-        lambda r: r["top_distinct_centred"] >= 0.8 * r["top_distinct_raw"],
+        lambda r: r["top_distinct_served"] >= 0.8 * r["top_distinct_raw"],
     ),
     (
         "isotonic_ties_top",
@@ -141,6 +142,7 @@ def one_year(records: pl.DataFrame, region: Region, year: int) -> dict:
 
     cal = {a["arm"]: a for a in calibration_report(upto, lat0, year)["arms"]}
     raw, iso, cen = cal["current"], cal["current_isotonic"], cal["current_centred"]
+    served = cal[f"current_{SERVED_CALIBRATION}"]
 
     # The ranker comparison, with the learned ranker trained on label year Y-1.
     lt = ranker_test(upto, region, year)
@@ -177,6 +179,11 @@ def one_year(records: pl.DataFrame, region: Region, year: int) -> dict:
         "top_distinct_isotonic": iso["top_distinct"],
         "top_distinct_centred": cen["top_distinct"],
         "top_predicted_centred": cen["top"]["predicted"],
+        "ece_served": served["ece"],
+        "auc_served": served["auc"],
+        "log_loss_served": served["log_loss"],
+        "top_distinct_served": served["top_distinct"],
+        "top_predicted_served": served["top"]["predicted"],
         "top_predicted_raw": raw["top"]["predicted"],
         "top_predicted_isotonic": iso["top"]["predicted"],
         "top_found": raw["top"]["observed"],
@@ -262,6 +269,7 @@ def backtest(records: pl.DataFrame, region: Region, years: list[int]) -> dict:
     history = [history_check(records, region, y, y - depth) for y in years[1:]]
     return {
         "region": region.slug,
+        "served_calibration": SERVED_CALIBRATION,
         "years": years,
         "rows": rows,
         **summarise(rows),
@@ -282,7 +290,7 @@ def format_backtest(report: dict) -> str:
             f"{r['year']:<6}{r['auc_gbm']:>6.3f}{r['auc_common']:>8.3f}{r['auc_gap']:>6.3f}"
             f"{r['lift_vs_common']:>+9.3f} ({r['lift_vs_common_ci_low']:+.3f})"
             f"{'pass' if r['gate_passed'] else 'FAIL':>6}"
-            f"{r['ece_raw']:>9.4f}{r['ece_centred']:>9.4f}{r['detect_brier_species']:>10.4f}"
+            f"{r['ece_raw']:>9.4f}{r['ece_served']:>9.4f}{r['detect_brier_species']:>10.4f}"
             f"{r['weighted_bits_per_user']:>8.3f}{r['voi_fixed_bits_per_user']:>8.3f}"
             f"{r['voi_bits_per_user']:>8.3f}"
             f"{r['weighted_hit_rate']:>7.3f}{r['voi_hit_rate']:>7.3f}"
