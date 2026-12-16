@@ -10,13 +10,20 @@ code and data it was built.
 
 | What | Where | Kept |
 |---|---|---|
-| Each night's run, per region: settings, metrics (AUC, gate lift, ranker bits), tags (git commit, fingerprint of the records, gate pass/fail), reports | Supabase Postgres, schema `mlflow` | For good (about 100 rows a run) |
-| Registered model `gapquest-p-find-<region>`, alias `champion` | Supabase Postgres, schema `mlflow` | For good |
+| Each night's run, per region: settings, metrics (AUC, gate lift, ranker bits), tags (git commit, fingerprint of the records, gate pass/fail), reports | Supabase Postgres, a separate database `mlflow` | For good (about 100 rows a run) |
+| Registered model `gapquest-p-find-<region>`, alias `champion` | Supabase Postgres, database `mlflow` | For good |
 | Model files (about 0.8 MB a region a night) | Supabase Storage, private bucket `mlflow` | Last 30 days, every `champion`, and the first model of each month |
 
 There is no MLflow server. The nightly job writes to the database and the bucket
-directly. The `mlflow` schema is not exposed through the app's API, and app users
-have no access to it or to the bucket.
+directly. The `mlflow` database is separate from the app's (`postgres`): the app's
+API cannot reach it, and app users have no access to it or to the bucket.
+
+Why a separate database and not a schema: Supabase's connection pooler ignores the
+`search_path` startup option, so MLflow, told to use a schema, tried to create its
+tables in the app's `public` schema. That first attempt failed because the app
+also has a `runs` table, and nothing was created. Two checks now stop this:
+`GAPQUEST_MLFLOW_DATABASE` may not name the app's database, and `mlflow-init`
+refuses any tracking database that holds the app's tables.
 
 The retention keeps storage small: about 100 MB in a steady state for three
 regions, against 1 GB on Supabase's free plan. The run records (the evidence) are
@@ -33,14 +40,14 @@ In [`.github/workflows/data-refresh.yml`](../.github/workflows/data-refresh.yml)
 3. `mlflow-prune` deletes model files that are no longer kept.
 
 Tracking is on only when the two storage key secrets are set. If MLflow is not
-ready (for example, the schema is missing), `mlflow-init` fails, GitHub emails the
+ready (for example, the `mlflow` database is missing), `mlflow-init` fails, GitHub emails the
 owner, and quests still refresh without tracking.
 
 Settings (in the workflow):
 
 | Name | Value |
 |---|---|
-| `GAPQUEST_MLFLOW_SCHEMA` | `mlflow`: runs go to this schema of the `DATABASE_URL` database, so no second copy of the database password is needed |
+| `GAPQUEST_MLFLOW_DATABASE` | `mlflow`: runs go to this database on the `DATABASE_URL` server, with the same login, so no second copy of the database password is needed |
 | `GAPQUEST_MLFLOW_ARTIFACTS` | `s3://mlflow`: each experiment keeps its files under this bucket |
 | `MLFLOW_S3_ENDPOINT_URL` | `<Supabase project URL>/storage/v1/s3` |
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | from the secrets `MLFLOW_S3_ACCESS_KEY_ID`, `MLFLOW_S3_SECRET_ACCESS_KEY` |
@@ -50,9 +57,12 @@ one (`tracking.delete_files`).
 
 ## Set it up (once)
 
-1. Apply the migration that creates the schema and the bucket:
+1. Apply the migrations (they create the bucket):
    `supabase db push --remote`
-   ([`20261217000000_mlflow.sql`](../supabase/migrations/20261217000000_mlflow.sql)).
+   ([`20261217000000_mlflow.sql`](../supabase/migrations/20261217000000_mlflow.sql),
+   [`20261218000000_mlflow_database.sql`](../supabase/migrations/20261218000000_mlflow_database.sql)).
+   Then, in Supabase's **SQL Editor**, create the database once:
+   `create database mlflow;`
 2. In Supabase, **Storage > S3 Configuration > Access keys > New access key**.
    Name it `github-mlflow`. Copy the key ID and the secret (the secret is shown
    once).
@@ -68,7 +78,7 @@ On your computer, with `DATABASE_URL` in `.env` and the same S3 key:
 ```bash
 uv sync --all-packages --extra tracking
 set -a; source .env; set +a
-export GAPQUEST_MLFLOW_SCHEMA=mlflow
+export GAPQUEST_MLFLOW_DATABASE=mlflow
 export MLFLOW_S3_ENDPOINT_URL=https://<project-ref>.supabase.co/storage/v1/s3
 export AWS_ACCESS_KEY_ID=... AWS_SECRET_ACCESS_KEY=... AWS_DEFAULT_REGION=us-east-1
 uv run mlflow ui --backend-store-uri "$(uv run python -c \

@@ -466,9 +466,11 @@ def run_mlflow_init(args: argparse.Namespace) -> None:
     parallel (MLflow does this on first use, and parallel first uses race)."""
     import mlflow
 
-    from .tracking import tracking_uri
+    from .tracking import check_not_app_database, tracking_uri
 
-    mlflow.set_tracking_uri(tracking_uri())
+    uri = tracking_uri()
+    check_not_app_database(uri)
+    mlflow.set_tracking_uri(uri)
     mlflow.MlflowClient().search_experiments(max_results=1)
     print("MLflow tracking store is ready")
 

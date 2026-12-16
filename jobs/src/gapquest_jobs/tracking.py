@@ -15,9 +15,9 @@ Runs go to `MLFLOW_TRACKING_URI` if set, else to a local SQLite file `mlflow.db`
 (see `tracking_uri`).
 Browse them with `uv run mlflow ui --backend-store-uri sqlite:///mlflow.db`.
 
-In production the nightly job writes to the `mlflow` schema of the Supabase
-database, with no MLflow server in between, and its files (models, reports) to
-the `mlflow` storage bucket: `GAPQUEST_MLFLOW_ARTIFACTS=s3://mlflow` makes each new
+In production the nightly job writes to a separate `mlflow` database on the
+Supabase server, with no MLflow server in between, and its files (models, reports)
+to the `mlflow` storage bucket: `GAPQUEST_MLFLOW_ARTIFACTS=s3://mlflow` makes each new
 experiment keep its files there (S3 settings: `MLFLOW_S3_ENDPOINT_URL`,
 `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`). Without it MLflow would write files
 to a local `mlruns/` folder, which a CI machine throws away. See docs/mlops.md.
@@ -37,23 +37,46 @@ from typing import Any
 
 DEFAULT_URI = "sqlite:///mlflow.db"
 ARTIFACTS_ENV = "GAPQUEST_MLFLOW_ARTIFACTS"
-SCHEMA_ENV = "GAPQUEST_MLFLOW_SCHEMA"
+DATABASE_ENV = "GAPQUEST_MLFLOW_DATABASE"
 
 
 def tracking_uri(env: Mapping[str, str] | None = None) -> str:
     """Where runs go: `MLFLOW_TRACKING_URI` if set; else, with
-    `GAPQUEST_MLFLOW_SCHEMA`, that schema of the `DATABASE_URL` database (so the
-    nightly job needs no second copy of the database password); else `mlflow.db`."""
+    `GAPQUEST_MLFLOW_DATABASE`, that database on the `DATABASE_URL` server (same
+    login, so the nightly job needs no second copy of the password); else
+    `mlflow.db`.
+
+    A separate database, not a schema: Supabase's connection pooler ignores the
+    `search_path` startup option, so MLflow would create its tables among the
+    app's (it has a `runs` table too)."""
     env = os.environ if env is None else env
     if env.get("MLFLOW_TRACKING_URI"):
         return env["MLFLOW_TRACKING_URI"]
-    schema, url = env.get(SCHEMA_ENV), env.get("DATABASE_URL")
-    if schema and url:
+    name, url = env.get(DATABASE_ENV), env.get("DATABASE_URL")
+    if name and url:
         scheme, sep, rest = url.partition("://")
         if sep and scheme in ("postgres", "postgresql"):
-            joiner = "&" if "?" in rest else "?"
-            return f"postgresql+psycopg://{rest}{joiner}options=-csearch_path%3D{schema}"
+            server, _, path = rest.partition("/")
+            app_db, _, query = path.partition("?")
+            if name == (app_db or "postgres"):
+                raise SystemExit(f"{DATABASE_ENV} must not be the app's database ({name})")
+            return f"postgresql+psycopg://{server}/{name}" + (f"?{query}" if query else "")
     return DEFAULT_URI
+
+
+def check_not_app_database(uri: str) -> None:
+    """Stop if a Postgres tracking database holds the app's tables: MLflow would
+    create its own tables beside them."""
+    if not uri.startswith("postgresql"):
+        return
+    import psycopg
+
+    url = uri.replace("postgresql+psycopg://", "postgresql://", 1)
+    with psycopg.connect(url, prepare_threshold=None) as db:
+        db.execute("set transaction read only")
+        (quests,) = db.execute("select to_regclass('public.quests') is not null").fetchone()
+    if quests:
+        raise SystemExit("the MLflow tracking database holds the app's tables; refusing")
 
 
 _BAD = re.compile(r"[^A-Za-z0-9_\-. /]")

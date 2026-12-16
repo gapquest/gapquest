@@ -264,9 +264,12 @@ def read_events(source: str) -> list[dict[str, Any]]:
 
 
 def database_size_mb(url: str) -> float:
-    """Size of the whole Postgres database, in MB."""
+    """Size of every database on the Postgres server (the app's and MLflow's), in
+    MB: they share the plan's limit."""
     import psycopg
 
     with psycopg.connect(url, prepare_threshold=None) as db:
-        (size,) = db.execute("select pg_database_size(current_database())").fetchone()
+        (size,) = db.execute(
+            "select sum(pg_database_size(datname)) from pg_database where not datistemplate"
+        ).fetchone()
     return size / 1024**2

@@ -6,8 +6,8 @@ name: Data refresh
 # that were added to iNaturalist.
 #
 # MLflow tracking (docs/mlops.md) is on when the MLFLOW_S3_ACCESS_KEY_ID and
-# MLFLOW_S3_SECRET_ACCESS_KEY secrets are set: runs go to the `mlflow` schema of the
-# same database, model files to the `mlflow` storage bucket. If MLflow is not
+# MLFLOW_S3_SECRET_ACCESS_KEY secrets are set: runs go to a separate `mlflow`
+# database on the same server, model files to the `mlflow` storage bucket. If MLflow is not
 # ready, `mlflow-init` fails (GitHub emails the owner) and quests refresh untracked.
 on:
   schedule:
@@ -29,8 +29,9 @@ permissions:
   contents: read
 
 env:
-  # MLflow: runs in the DATABASE_URL database's `mlflow` schema, files in Storage.
-  GAPQUEST_MLFLOW_SCHEMA: mlflow
+  # MLflow: runs in a separate `mlflow` database on the DATABASE_URL server, files
+  # in Storage.
+  GAPQUEST_MLFLOW_DATABASE: mlflow
   GAPQUEST_MLFLOW_ARTIFACTS: s3://mlflow
   MLFLOW_S3_ENDPOINT_URL: ${{ vars.EXPO_PUBLIC_SUPABASE_URL }}/storage/v1/s3
   AWS_DEFAULT_REGION: us-east-1
