@@ -1,9 +1,19 @@
 import json
+import time
+from pathlib import Path
 
+import numpy as np
 import polars as pl
 import pytest
 from gapquest_jobs.cli import main
-from gapquest_jobs.tracking import Tracker, flatten, metric_name
+from gapquest_jobs.tracking import (
+    DAY_MS,
+    Tracker,
+    flatten,
+    metric_name,
+    tracking_uri,
+    versions_to_prune,
+)
 
 from .test_evaluate import _records
 
@@ -95,3 +105,90 @@ def test_passing_gate_registers_a_loadable_champion(tmp_path, monkeypatch):
     est = mlflow.sklearn.load_model("models:/gapquest-p-find-us-nj@champion")
     p = est.predict_proba([[0.5, 0.1, 1.0, 0.2, 3.0, 2.0, 2.0, 0.0]])[:, 1]
     assert 0.0 <= p[0] <= 1.0
+
+
+def _v(version, day, aliases=()):
+    return {"version": version, "created_ms": day * DAY_MS, "aliases": list(aliases)}
+
+
+def test_versions_to_prune_keeps_recent_champion_and_first_of_month():
+    # Day 0 is 1970-01-01; days 31 and 59 start February and March.
+    versions = [
+        _v("1", 0),  # first of January
+        _v("2", 1),
+        _v("3", 2, ["champion"]),
+        _v("4", 31),  # first of February
+        _v("5", 40),
+        _v("6", 59),  # first of March, and recent
+        _v("7", 70),  # recent
+    ]
+    assert versions_to_prune(versions, now_ms=75 * DAY_MS, keep_days=30) == ["2", "5"]
+    assert versions_to_prune(versions, now_ms=75 * DAY_MS, keep_days=100) == []
+    assert versions_to_prune([], now_ms=0) == []
+
+
+def test_experiment_files_go_under_the_artifact_root(tmp_path):
+    mlflow = pytest.importorskip("mlflow")
+    root = (tmp_path / "bucket").as_uri()
+    t = Tracker(enabled=True, uri=f"sqlite:///{tmp_path / 'mlflow.db'}", artifacts=root + "/")
+    with t.run("gapquest/us-md/refresh", "r1") as run:
+        run.report({"a": 1}, "report.json")
+    exp = mlflow.get_experiment_by_name("gapquest/us-md/refresh")
+    assert exp.artifact_location == f"{root}/gapquest/us-md/refresh"
+    assert (tmp_path / "bucket" / "gapquest" / "us-md" / "refresh").is_dir()
+    with t.run("gapquest/us-md/refresh", "r2"):  # existing experiment: reused
+        pass
+
+
+def test_prune_models_deletes_old_files_but_keeps_runs(tmp_path):
+    mlflow = pytest.importorskip("mlflow")
+    from gapquest_jobs.tracking import _model_id, prune_models
+    from sklearn.linear_model import LogisticRegression
+
+    uri = f"sqlite:///{tmp_path / 'mlflow.db'}"
+    t = Tracker(enabled=True, uri=uri, artifacts=(tmp_path / "bucket").as_uri())
+    model = LogisticRegression().fit([[0.0], [1.0]], [0, 1])
+    run_ids = []
+    for i in range(3):
+        with t.run("gapquest/us-nj/refresh", f"night-{i}") as run:
+            run.metrics({"auc": 0.7 + i / 100})
+            t.model(model, "p_find", np.array([[0.5]]), "gapquest-p-find-us-nj", "champion")
+            run_ids.append(run.run_id)
+    client = mlflow.MlflowClient(uri)
+    files = {
+        str(v.version): client.get_logged_model(_model_id(v)).artifact_location
+        for v in client.search_model_versions("name = 'gapquest-p-find-us-nj'")
+    }
+
+    # Tomorrow, keeping nothing by age: v1 is the month's first, v3 the champion.
+    tomorrow = int(1000 * time.time()) + DAY_MS
+    assert prune_models(keep_days=0, dry_run=True, uri=uri, now_ms=tomorrow) == [
+        ("gapquest-p-find-us-nj", "2")
+    ]
+    assert len(client.search_model_versions("name = 'gapquest-p-find-us-nj'")) == 3
+    prune_models(keep_days=0, uri=uri, now_ms=tomorrow)
+
+    left = {str(v.version) for v in client.search_model_versions("name = 'gapquest-p-find-us-nj'")}
+    assert left == {"1", "3"}
+
+    def path(location):
+        return Path(location.removeprefix("file://"))
+
+    assert not any(path(files["2"]).glob("*")) and any(path(files["3"]).glob("*"))
+    for run_id in run_ids:  # every night's record stays
+        assert client.get_run(run_id).data.metrics["auc"] > 0
+    assert mlflow.sklearn.load_model("models:/gapquest-p-find-us-nj@champion") is not None
+
+
+def test_tracking_uri_from_database_url():
+    db = "postgresql://u:p@db.example.com:5432/postgres"
+    assert tracking_uri({}) == "sqlite:///mlflow.db"
+    assert tracking_uri({"DATABASE_URL": db}) == "sqlite:///mlflow.db"  # schema not asked for
+    assert tracking_uri({"DATABASE_URL": db, "GAPQUEST_MLFLOW_SCHEMA": "mlflow"}) == (
+        "postgresql+psycopg://u:p@db.example.com:5432/postgres?options=-csearch_path%3Dmlflow"
+    )
+    assert tracking_uri(
+        {"DATABASE_URL": "postgres://u:p@h/db?sslmode=require", "GAPQUEST_MLFLOW_SCHEMA": "m"}
+    ).endswith("/db?sslmode=require&options=-csearch_path%3Dm")
+    explicit = {"MLFLOW_TRACKING_URI": "sqlite:///x.db", "DATABASE_URL": db}
+    assert tracking_uri({**explicit, "GAPQUEST_MLFLOW_SCHEMA": "mlflow"}) == "sqlite:///x.db"

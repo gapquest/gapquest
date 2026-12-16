@@ -90,6 +90,7 @@ In the GitHub repository, **Settings > Secrets and variables > Actions**:
 | --- | --- | --- |
 | Secret | `FLY_API_TOKEN` | output of `fly tokens create deploy` |
 | Secret | `DATABASE_URL` | the session pooler string (for the nightly jobs) |
+| Secret | `MLFLOW_S3_ACCESS_KEY_ID`, `MLFLOW_S3_SECRET_ACCESS_KEY` | a Supabase Storage S3 access key, for MLflow tracking ([mlops.md](mlops.md)); optional |
 | Variable | `EXPO_PUBLIC_SUPABASE_URL` | `https://<ref>.supabase.co` |
 | Variable | `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | the publishable key |
 | Variable | `EXPO_PUBLIC_INATURALIST_CLIENT_ID` | the iNaturalist application id, if any |

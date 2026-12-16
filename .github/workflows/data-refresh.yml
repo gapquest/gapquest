@@ -4,6 +4,11 @@ name: Data refresh
 # quests, loads them into Supabase (when the DATABASE_URL secret is set) and
 # uploads them as a build artifact. It also looks up the quality grade of finds
 # that were added to iNaturalist.
+#
+# MLflow tracking (docs/mlops.md) is on when the MLFLOW_S3_ACCESS_KEY_ID and
+# MLFLOW_S3_SECRET_ACCESS_KEY secrets are set: runs go to the `mlflow` schema of the
+# same database, model files to the `mlflow` storage bucket. If MLflow is not
+# ready, `mlflow-init` fails (GitHub emails the owner) and quests refresh untracked.
 on:
   schedule:
     - cron: "17 6 * * *" # daily, 06:17 UTC
@@ -23,14 +28,53 @@ on:
 permissions:
   contents: read
 
+env:
+  # MLflow: runs in the DATABASE_URL database's `mlflow` schema, files in Storage.
+  GAPQUEST_MLFLOW_SCHEMA: mlflow
+  GAPQUEST_MLFLOW_ARTIFACTS: s3://mlflow
+  MLFLOW_S3_ENDPOINT_URL: ${{ vars.EXPO_PUBLIC_SUPABASE_URL }}/storage/v1/s3
+  AWS_DEFAULT_REGION: us-east-1
+  MLFLOW_DISABLE_AGENT_HINT: "1"
+
 jobs:
+  mlflow-init:
+    # Creates or upgrades MLflow's tables once, so the region jobs do not race.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.MLFLOW_S3_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.MLFLOW_S3_SECRET_ACCESS_KEY }}
+    outputs:
+      track: ${{ steps.init.outputs.track }}
+    steps:
+      - uses: actions/checkout@v4
+        if: env.DATABASE_URL != '' && env.AWS_ACCESS_KEY_ID != ''
+      - uses: astral-sh/setup-uv@v6
+        if: env.DATABASE_URL != '' && env.AWS_ACCESS_KEY_ID != ''
+        with:
+          python-version: "3.12"
+      - if: env.DATABASE_URL != '' && env.AWS_ACCESS_KEY_ID != ''
+        run: uv sync --locked --all-packages --extra tracking
+      - id: init
+        name: Prepare MLflow
+        if: env.DATABASE_URL != '' && env.AWS_ACCESS_KEY_ID != ''
+        run: |
+          uv run gapquest-jobs mlflow-init
+          echo "track=true" >> "$GITHUB_OUTPUT"
+
   refresh:
+    needs: mlflow-init
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
       # Optional repository secret. When set, reports are read from Supabase and
       # the new quests are loaded there; when not, the job only uploads artifacts.
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      TRACK: ${{ needs.mlflow-init.outputs.track == 'true' && '--track' || '' }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.MLFLOW_S3_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.MLFLOW_S3_SECRET_ACCESS_KEY }}
     strategy:
       fail-fast: false
       matrix:
@@ -40,13 +84,14 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           python-version: "3.12"
-      - run: uv sync --locked
+      - run: uv sync --locked ${{ env.TRACK && '--all-packages --extra tracking' || '' }}
       - name: Refresh quests
         run: >
           uv run gapquest-jobs refresh
           --region "${{ matrix.region }}"
           --per-year-cap "${{ inputs.per_year_cap || '10000' }}"
           --out data/processed
+          $TRACK
       - name: Load into Supabase
         if: env.DATABASE_URL != ''
         run: uv run gapquest-jobs load --region "${{ matrix.region }}"
@@ -99,3 +144,23 @@ jobs:
       - name: Check database size
         if: env.DATABASE_URL != ''
         run: uv run gapquest-jobs db-size --warn-mb 400
+
+  mlflow-prune:
+    # Keeps model files for 30 days, the champions and the first of each month;
+    # every run's record stays (docs/mlops.md).
+    needs: [mlflow-init, refresh]
+    if: ${{ !cancelled() && needs.mlflow-init.outputs.track == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.MLFLOW_S3_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.MLFLOW_S3_SECRET_ACCESS_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+      - run: uv sync --locked --all-packages --extra tracking
+      - name: Delete old model files
+        run: uv run gapquest-jobs mlflow-prune --keep-days 30

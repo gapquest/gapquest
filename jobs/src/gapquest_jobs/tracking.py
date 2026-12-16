@@ -11,8 +11,16 @@ Every job run that trains or tests a model can record:
 MLflow is optional (`uv sync --all-packages --extra tracking`). Without `--track`
 the tracker does nothing, so tests, CI and the nightly job do not need it.
 
-Runs go to `MLFLOW_TRACKING_URI` if set, else to a local SQLite file `mlflow.db`.
+Runs go to `MLFLOW_TRACKING_URI` if set, else to a local SQLite file `mlflow.db`
+(see `tracking_uri`).
 Browse them with `uv run mlflow ui --backend-store-uri sqlite:///mlflow.db`.
+
+In production the nightly job writes to the `mlflow` schema of the Supabase
+database, with no MLflow server in between, and its files (models, reports) to
+the `mlflow` storage bucket: `GAPQUEST_MLFLOW_ARTIFACTS=s3://mlflow` makes each new
+experiment keep its files there (S3 settings: `MLFLOW_S3_ENDPOINT_URL`,
+`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`). Without it MLflow would write files
+to a local `mlruns/` folder, which a CI machine throws away. See docs/mlops.md.
 """
 
 from __future__ import annotations
@@ -28,6 +36,26 @@ from pathlib import Path
 from typing import Any
 
 DEFAULT_URI = "sqlite:///mlflow.db"
+ARTIFACTS_ENV = "GAPQUEST_MLFLOW_ARTIFACTS"
+SCHEMA_ENV = "GAPQUEST_MLFLOW_SCHEMA"
+
+
+def tracking_uri(env: Mapping[str, str] | None = None) -> str:
+    """Where runs go: `MLFLOW_TRACKING_URI` if set; else, with
+    `GAPQUEST_MLFLOW_SCHEMA`, that schema of the `DATABASE_URL` database (so the
+    nightly job needs no second copy of the database password); else `mlflow.db`."""
+    env = os.environ if env is None else env
+    if env.get("MLFLOW_TRACKING_URI"):
+        return env["MLFLOW_TRACKING_URI"]
+    schema, url = env.get(SCHEMA_ENV), env.get("DATABASE_URL")
+    if schema and url:
+        scheme, sep, rest = url.partition("://")
+        if sep and scheme in ("postgres", "postgresql"):
+            joiner = "&" if "?" in rest else "?"
+            return f"postgresql+psycopg://{rest}{joiner}options=-csearch_path%3D{schema}"
+    return DEFAULT_URI
+
+
 _BAD = re.compile(r"[^A-Za-z0-9_\-. /]")
 
 
@@ -75,9 +103,10 @@ def file_fingerprint(path: Path) -> str:
 class Tracker:
     """Thin wrapper around MLflow that does nothing when disabled."""
 
-    def __init__(self, enabled: bool = False, uri: str | None = None):
+    def __init__(self, enabled: bool = False, uri: str | None = None, artifacts: str | None = None):
         self.enabled = enabled
         self.run_id: str | None = None
+        self.artifacts = (artifacts or os.environ.get(ARTIFACTS_ENV) or "").rstrip("/")
         if not enabled:
             return
         try:
@@ -85,7 +114,7 @@ class Tracker:
         except ImportError as e:  # pragma: no cover - depends on the environment
             raise SystemExit("--track needs MLflow: uv sync --all-packages --extra tracking") from e
         self._mlflow = mlflow
-        mlflow.set_tracking_uri(uri or os.environ.get("MLFLOW_TRACKING_URI", DEFAULT_URI))
+        mlflow.set_tracking_uri(uri or tracking_uri())
 
     @contextmanager
     def run(
@@ -94,11 +123,19 @@ class Tracker:
         if not self.enabled:
             yield self
             return
-        self._mlflow.set_experiment(experiment)
+        self._experiment(experiment)
         with self._mlflow.start_run(run_name=run_name) as run:
             self.run_id = run.info.run_id
             self._mlflow.set_tags({**git_commit(), **(tags or {})})
             yield self
+
+    def _experiment(self, name: str) -> None:
+        """Make `name` the active experiment, creating it (with its files under
+        `artifacts`, when set) if it does not exist yet."""
+        if self.artifacts and self._mlflow.get_experiment_by_name(name) is None:
+            location = f"{self.artifacts}/{metric_name(name).replace(' ', '_')}"
+            self._mlflow.create_experiment(name, artifact_location=location)
+        self._mlflow.set_experiment(name)
 
     def params(self, params: Mapping[str, Any], prefix: str = "") -> None:
         if self.enabled:
@@ -153,3 +190,114 @@ class Tracker:
                 registered_name, alias, str(version)
             )
         return None if version is None else str(version)
+
+
+# Model files: about 0.8 MB per region per night, so a year of nightly models would
+# fill Supabase's free storage. Runs, metrics, params and gate results are kept for
+# good (they are small and are the record of what was served); model files are
+# kept for the last `keep_days`, for the version each `champion` alias points at,
+# and for the first version of every month.
+KEEP_DAYS = 30
+DAY_MS = 86_400_000
+
+
+def versions_to_prune(
+    versions: list[dict[str, Any]], now_ms: int, keep_days: int = KEEP_DAYS
+) -> list[str]:
+    """Versions of one registered model whose files can go.
+
+    Each version is {"version", "created_ms", "aliases"}."""
+    from datetime import UTC, datetime
+
+    def month(v: dict[str, Any]) -> tuple[int, int]:
+        d = datetime.fromtimestamp(v["created_ms"] / 1000, UTC)
+        return d.year, d.month
+
+    first_of_month: dict[tuple[int, int], dict[str, Any]] = {}
+    for v in sorted(versions, key=lambda v: (v["created_ms"], int(v["version"]))):
+        first_of_month.setdefault(month(v), v)
+    keep_from = now_ms - keep_days * DAY_MS
+    return [
+        str(v["version"])
+        for v in versions
+        if v["created_ms"] < keep_from
+        and "champion" not in v["aliases"]
+        and first_of_month[month(v)] is not v
+    ]
+
+
+def _model_id(version: Any) -> str | None:
+    """The logged model behind a registry version. Searches leave `model_id` empty
+    in some MLflow versions; the id is also in the source, `models:/<id>`."""
+    model_id = getattr(version, "model_id", None)
+    source = getattr(version, "source", "") or ""
+    if not model_id and source.startswith("models:/m-"):
+        model_id = source.removeprefix("models:/").split("/")[0]
+    return model_id or None
+
+
+def delete_files(location: str) -> None:
+    """Delete everything under an artifact location. For s3:// locations each
+    object is deleted on its own: Supabase Storage's S3 API rejects the batch
+    delete (DeleteObjects) that MLflow uses."""
+    if not location.startswith("s3://"):
+        from mlflow.store.artifact.artifact_repository_registry import (
+            get_artifact_repository,
+        )
+
+        get_artifact_repository(location).delete_artifacts()
+        return
+    import boto3
+
+    bucket, _, prefix = location.removeprefix("s3://").partition("/")
+    s3 = boto3.client("s3", endpoint_url=os.environ.get("MLFLOW_S3_ENDPOINT_URL"))
+    prefix = prefix.rstrip("/") + "/"
+    for page in s3.get_paginator("list_objects_v2").paginate(Bucket=bucket, Prefix=prefix):
+        for obj in page.get("Contents", []):
+            s3.delete_object(Bucket=bucket, Key=obj["Key"])
+
+
+def prune_models(
+    prefix: str = "gapquest-",
+    keep_days: int = KEEP_DAYS,
+    dry_run: bool = False,
+    uri: str | None = None,
+    now_ms: int | None = None,
+) -> list[tuple[str, str]]:
+    """Delete the files and registry entries of old model versions (see
+    `versions_to_prune`). Returns (model name, version) pairs pruned."""
+    import time
+
+    import mlflow
+
+    mlflow.set_tracking_uri(uri or tracking_uri())
+    client = mlflow.MlflowClient()
+    now_ms = now_ms if now_ms is not None else int(time.time() * 1000)
+    pruned: list[tuple[str, str]] = []
+    for rm in client.search_registered_models(filter_string=f"name LIKE '{prefix}%'"):
+        versions = client.search_model_versions(f"name = '{rm.name}'")
+        by_number = {str(v.version): v for v in versions}
+        try:  # searches do not always fill in aliases: ask for the champion
+            champion = str(client.get_model_version_by_alias(rm.name, "champion").version)
+        except mlflow.exceptions.MlflowException:
+            champion = None
+        rows = [
+            {
+                "version": v.version,
+                "created_ms": v.creation_timestamp,
+                "aliases": ["champion"] if str(v.version) == champion else list(v.aliases),
+            }
+            for v in versions
+        ]
+        for number in versions_to_prune(rows, now_ms, keep_days):
+            pruned.append((rm.name, number))
+            if dry_run:
+                continue
+            v = by_number[number]
+            model_id = _model_id(v)
+            if model_id:
+                delete_files(client.get_logged_model(model_id).artifact_location)
+            client.delete_model_version(rm.name, number)
+            if model_id:
+                client.delete_logged_model(model_id)
+    return pruned
