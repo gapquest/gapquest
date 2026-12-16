@@ -30,7 +30,7 @@ it", while making sure people don't crowd onto the same gap.
 | Experiment tracking | **MLflow** (tracking + model registry) | Every model version, metric and dataset is recorded: the paper's evidence |
 | Data checks | **Pandera** | Stops bad GBIF pulls before they reach users |
 | Monitoring | **Evidently** (data/model drift), **Sentry** (errors), **PostHog** (product events) | Catches drift, crashes and engagement drops |
-| Hosting | **Fly.io**: one container serves the API and the web app ([hosting.md](hosting.md)). Supabase cloud, which also holds MLflow's runs (schema `mlflow`) and model files (Storage) ([mlops.md](mlops.md)) | Free or low-cost tiers; one address, no CORS |
+| Hosting | **Fly.io**: one container serves the API and the web app ([hosting.md](hosting.md)). Supabase cloud, which also holds MLflow's runs (a separate `mlflow` database on the same server) and model files (Storage) ([mlops.md](mlops.md)) | Free or low-cost tiers; one address, no CORS |
 | CI/CD | **GitHub Actions** | Tests, lint, data refresh, training, model promotion gate |
 | Python tooling | uv, pytest, ruff | One lockfile for the workspace |
 
@@ -267,7 +267,7 @@ The table below is the full plan.
 | Event logging | `impression`, `open`, `start`, `found`, `not_found`, `skip`, `uploaded` with quest, list, time, rank position, experiment arms and the VOI model's belief, keyed by a random install id that stays the same across launches (built) | Postgres `quest_events` table |
 | Feature pipeline | Nightly SQL/Polars job builds person and quest features; same code for training and serving | `ml/features.py` (planned) |
 | Training | Weekly GitHub Actions job; fixed seeds | LightGBM |
-| Tracking | Every run: parameters, metrics, data version, git commit (built: every nightly run, per region) | MLflow, no server: Supabase Postgres schema `mlflow`, model files in Supabase Storage, kept 30 days plus champions and one a month ([mlops.md](mlops.md)) |
+| Tracking | Every run: parameters, metrics, data version, git commit (built: every nightly run, per region) | MLflow, no server: a separate `mlflow` database on the Supabase server, model files in Supabase Storage, kept 30 days plus champions and one a month ([mlops.md](mlops.md)) |
 | Offline evaluation | Gap model: hide the latest year, measure AUC and precision@k of new records. Ranker: NDCG@10 and information gain per recommendation, on time-split events | `ml/eval.py` (planned) |
 | Promotion gate | A model is promoted only if it beats the baselines on offline metrics (built), then wins an online interleaving test (interleaving built; first test in the pilot) | `promotion.py` + MLflow alias `champion`; `challenger` later |
 | Serving | API loads the `champion` model at startup; if loading fails it falls back to the weighted baseline | FastAPI |

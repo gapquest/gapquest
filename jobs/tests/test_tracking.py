@@ -184,11 +184,13 @@ def test_tracking_uri_from_database_url():
     db = "postgresql://u:p@db.example.com:5432/postgres"
     assert tracking_uri({}) == "sqlite:///mlflow.db"
     assert tracking_uri({"DATABASE_URL": db}) == "sqlite:///mlflow.db"  # schema not asked for
-    assert tracking_uri({"DATABASE_URL": db, "GAPQUEST_MLFLOW_SCHEMA": "mlflow"}) == (
-        "postgresql+psycopg://u:p@db.example.com:5432/postgres?options=-csearch_path%3Dmlflow"
+    assert tracking_uri({"DATABASE_URL": db, "GAPQUEST_MLFLOW_DATABASE": "mlflow"}) == (
+        "postgresql+psycopg://u:p@db.example.com:5432/mlflow"
     )
     assert tracking_uri(
-        {"DATABASE_URL": "postgres://u:p@h/db?sslmode=require", "GAPQUEST_MLFLOW_SCHEMA": "m"}
-    ).endswith("/db?sslmode=require&options=-csearch_path%3Dm")
+        {"DATABASE_URL": "postgres://u:p@h/db?sslmode=require", "GAPQUEST_MLFLOW_DATABASE": "m"}
+    ) == ("postgresql+psycopg://u:p@h/m?sslmode=require")
+    with pytest.raises(SystemExit, match="must not be the app's database"):
+        tracking_uri({"DATABASE_URL": db, "GAPQUEST_MLFLOW_DATABASE": "postgres"})
     explicit = {"MLFLOW_TRACKING_URI": "sqlite:///x.db", "DATABASE_URL": db}
-    assert tracking_uri({**explicit, "GAPQUEST_MLFLOW_SCHEMA": "mlflow"}) == "sqlite:///x.db"
+    assert tracking_uri({**explicit, "GAPQUEST_MLFLOW_DATABASE": "mlflow"}) == "sqlite:///x.db"
