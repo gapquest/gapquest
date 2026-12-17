@@ -240,7 +240,11 @@ flowchart TB
   ([results](gap-scoring.md#habitat-covariates-20242026)).
 * `gapquest-jobs snapshot` reads GBIF's monthly snapshot on AWS with DuckDB: every
   region in one pass, no cap per year, with the snapshot's DOI. Species are mapped to
-  GBIF Backbone keys by name. Not yet used by the nightly refresh
+  GBIF Backbone keys by name. Used for the offline evaluation on all records
+  (8–15 times more than the API's 10,000 a year), where the learned model beats
+  species commonness in every region-year
+  ([results](gap-scoring.md#more-data-the-uncapped-gbif-snapshot-20242026)). Not yet
+  used by the nightly refresh
   ([data-sources.md](data-sources.md#gbif-snapshot-duckdb)).
 * Three regions are live: New Jersey, Massachusetts and Maryland. The nightly
   workflow refreshes each one (a matrix job), and the API loads every

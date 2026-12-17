@@ -31,6 +31,7 @@ habitat = [
 ]
 snapshot = [
     "duckdb>=1.2",
+    "pyarrow>=20",  # DuckDB hands query results to Polars through Arrow
 ]
 
 [build-system]
