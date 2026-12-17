@@ -9,7 +9,9 @@ High answers become quests. The code is in
 
 Occurrence records from GBIF (which already includes iNaturalist research-grade
 observations and eBird), filtered to human observations with coordinates accurate
-to 1 km or better, from the last 10 years.
+to 1 km or better, from the last 10 years. Each night only the two newest years
+are downloaded again; the full 10 years are downloaded every Sunday
+([data-sources.md](data-sources.md)).
 
 ## Model
 

@@ -18,8 +18,12 @@ on:
         description: Region slug (empty = all regions)
         default: ""
       per_year_cap:
-        description: Max records per year
+        description: Max records per year (a change downloads every year again)
         default: "10000"
+      full:
+        description: Download every year again, not only the two newest
+        type: boolean
+        default: false
   push:
     paths:
       - "jobs/**"
@@ -72,7 +76,7 @@ jobs:
     needs: mlflow-init
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
-    timeout-minutes: 120 # GBIF rate limits can stretch one region to 40+ minutes
+    timeout-minutes: 120 # a full download under GBIF rate limits can take an hour
     env:
       # Optional repository secret. When set, reports are read from Supabase and
       # the new quests are loaded there; when not, the job only uploads artifacts.
@@ -93,13 +97,34 @@ jobs:
         with:
           python-version: "3.12"
       - run: uv sync --locked ${{ env.TRACK && '--all-packages --extra tracking' || '' }}
+      # Last night's records. Older years are kept from them and only the two
+      # newest years are downloaded again; on Sundays (or when asked) every year
+      # is downloaded fresh, so corrections to older GBIF records arrive weekly.
+      - name: Restore earlier records
+        uses: actions/cache/restore@v4
+        with:
+          path: data/processed/${{ matrix.region }}/records.parquet
+          key: gbif-records-${{ matrix.region }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: gbif-records-${{ matrix.region }}-
       - name: Refresh quests
-        run: >
-          uv run gapquest-jobs refresh
-          --region "${{ matrix.region }}"
-          --per-year-cap "${{ inputs.per_year_cap || '10000' }}"
-          --out data/processed
-          $TRACK
+        env:
+          CAP: ${{ inputs.per_year_cap || '10000' }}
+          FULL: ${{ inputs.full && 'true' || '' }}
+        run: |
+          download=--incremental
+          if [ -n "$FULL" ] || [ "$CAP" != 10000 ] || [ "$(date -u +%u)" = 7 ]; then
+            download=
+          fi
+          uv run gapquest-jobs refresh \
+            --region "${{ matrix.region }}" \
+            --per-year-cap "$CAP" \
+            --out data/processed \
+            $download $TRACK
+      - name: Save records for the next run
+        uses: actions/cache/save@v4
+        with:
+          path: data/processed/${{ matrix.region }}/records.parquet
+          key: gbif-records-${{ matrix.region }}-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Load into Supabase
         if: env.DATABASE_URL != ''
         run: uv run gapquest-jobs load --region "${{ matrix.region }}"

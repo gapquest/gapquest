@@ -153,7 +153,20 @@ def refresh(args: argparse.Namespace) -> None:
         records = pl.read_parquet(path)
         source = args.source or f"file:{path.name}"
     else:
-        records = fetch_region(region, years=args.years, per_year_cap=args.per_year_cap)
+        earlier = out_dir / "records.parquet"
+        previous_records = None
+        if args.incremental and earlier.exists():
+            previous_records = pl.read_parquet(earlier)
+            log.info("incremental download: %d earlier records", previous_records.height)
+        elif args.incremental:
+            log.info("no earlier records at %s: downloading every year", earlier)
+        records = fetch_region(
+            region,
+            years=args.years,
+            per_year_cap=args.per_year_cap,
+            previous=previous_records,
+        )
+        download = "full" if previous_records is None else "incremental"
         source = "GBIF occurrence search API (includes iNaturalist research-grade and eBird)"
         last_year = date.today().year
         first_year = last_year - args.years + 1
@@ -169,8 +182,11 @@ def refresh(args: argparse.Namespace) -> None:
     params = GapParams()
     lat0 = region.center[0]
     t = args.tracker
+    tags = _data_tags(region, path, records)
+    if not args.records:
+        tags["download"] = download
     with (
-        t.run(f"gapquest/{region.slug}/refresh", "refresh", _data_tags(region, path, records)),
+        t.run(f"gapquest/{region.slug}/refresh", "refresh", tags),
         t.span("refresh", {"region": region.slug, "records": records.height}) as root,
     ):
         t.params(params.__dict__, "gap")
@@ -536,6 +552,12 @@ def main(argv: list[str] | None = None) -> None:
     r.add_argument("--per-year-cap", type=int, default=10_000)
     r.add_argument("--limit", type=int, default=3000, help="max quests to keep")
     r.add_argument("--records", help="use a local records parquet instead of GBIF")
+    r.add_argument(
+        "--incremental",
+        action="store_true",
+        help="keep older years from <out>/<region>/records.parquet and download only the "
+        "two newest years (and any year it lacks) from GBIF",
+    )
     r.add_argument("--no-names", action="store_true", help="skip common-name lookup")
     r.add_argument("--names", action="store_true", help="look up common names even with --records")
     r.add_argument(
