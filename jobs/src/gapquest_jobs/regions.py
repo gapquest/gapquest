@@ -13,6 +13,9 @@ class Region:
     gadm_gid: str
     # (min_lon, min_lat, max_lon, max_lat); used for map framing and sanity checks.
     bbox: tuple[float, float, float, float]
+    # US Census state code (STATEFP), for the state outline used with the GBIF
+    # snapshot (gbif_snapshot.py), which has no GADM ids. Empty outside the US.
+    census_state: str = ""
 
     @property
     def center(self) -> tuple[float, float]:
@@ -27,6 +30,7 @@ REGIONS: dict[str, Region] = {
         name="New Jersey, USA",
         gadm_gid="USA.31_1",
         bbox=(-75.56, 38.93, -73.89, 41.36),
+        census_state="34",
     ),
     # Second region: similar size and recorder density to New Jersey, so the same
     # download cap gives comparable data; used to test whether results carry over.
@@ -35,6 +39,7 @@ REGIONS: dict[str, Region] = {
         name="Massachusetts, USA",
         gadm_gid="USA.22_1",
         bbox=(-73.51, 41.18, -69.86, 42.89),
+        census_state="25",
     ),
     # Third region: close to partners we can meet in person. Its box overlaps
     # south-west New Jersey (and Delaware); the API settles overlaps by the nearest
@@ -44,6 +49,7 @@ REGIONS: dict[str, Region] = {
         name="Maryland, USA",
         gadm_gid="USA.21_1",
         bbox=(-79.49, 37.89, -75.05, 39.73),
+        census_state="24",
     ),
 }
 

@@ -29,6 +29,9 @@ tracking = [
 habitat = [
     "tifffile>=2025.1",
 ]
+snapshot = [
+    "duckdb>=1.2",
+]
 
 [build-system]
 requires = ["hatchling"]

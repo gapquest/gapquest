@@ -10,6 +10,7 @@ __pycache__/
 data/processed/
 # Search reports from local runs of the API (contain install ids)
 data/reports/
+data/cache/
 # Only quests.json and cells.parquet are kept in the snapshot
 data/sample/**/records.parquet
 data/sample/**/quests.parquet
