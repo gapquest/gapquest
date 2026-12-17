@@ -32,7 +32,7 @@ from .promotion import GateResult, promotion_gate
 from .quests import build_quests, write_outputs
 from .ranker import PARAMS as RANKER_PARAMS
 from .ranker import build_queries, format_ranker_test, ranker_test, train_ranker
-from .regions import get_region
+from .regions import REGIONS, get_region
 from .reports import DEFAULT_DB as REPORTS_DB
 from .reports import export_darwin_core, load_reports, targeted_detectability
 from .spatial_cv import BLOCK_KM, FOLDS, format_spatial, spatial_report
@@ -391,6 +391,14 @@ def run_ranker(args: argparse.Namespace) -> None:
     _write(test.to_dict(), args.out)
 
 
+def run_snapshot(args: argparse.Namespace) -> None:
+    from .gbif_snapshot import download_regions
+
+    regions = [get_region(s) for s in args.regions.split(",")]
+    summary = download_regions(regions, args.years, Path(args.out), args.date, args.threads)
+    print(json.dumps(summary, indent=2))
+
+
 def run_habitat(args: argparse.Namespace) -> None:
     region = get_region(args.region)
     habitat = build_habitat(region)
@@ -698,6 +706,18 @@ def main(argv: list[str] | None = None) -> None:
     k.add_argument("--test-year", type=int, help="year to test on (default: latest year)")
     k.add_argument("--out", help="write the report as JSON here")
     k.set_defaults(func=run_calibration)
+    sn = sub.add_parser(
+        "snapshot",
+        parents=[common],
+        help="download records for regions from GBIF's AWS snapshot with DuckDB "
+        "(needs: uv sync --extra snapshot)",
+    )
+    sn.add_argument("--regions", default=",".join(REGIONS), help="comma-separated slugs")
+    sn.add_argument("--years", type=int, default=10)
+    sn.add_argument("--date", help="snapshot date YYYY-MM-01 (default: latest)")
+    sn.add_argument("--threads", type=int, help="DuckDB threads (default: all cores)")
+    sn.add_argument("--out", default="data/processed")
+    sn.set_defaults(func=run_snapshot)
     hb = sub.add_parser(
         "habitat",
         parents=[common],

@@ -105,10 +105,18 @@ Track experiments with MLflow (optional):
 ```bash
 uv sync --all-packages --extra tracking
 uv run gapquest-jobs evaluate --track      # also: calibration, compare-rankers, refresh
-uv run mlflow ui --backend-store-uri sqlite:///mlflow.db   # → http://localhost:5000
+uv run mlflow ui --port 5001 --backend-store-uri sqlite:///mlflow.db   # → http://localhost:5001
 ```
 
 In production every nightly refresh is tracked in Supabase: [docs/mlops.md](docs/mlops.md).
+
+All records for every region, with no cap per year, from GBIF's monthly snapshot
+(DuckDB, about 13 minutes; [details](docs/data-sources.md#gbif-snapshot-duckdb)):
+
+```bash
+uv sync --all-packages --extra snapshot
+uv run gapquest-jobs snapshot --regions us-nj,us-ma,us-md
+```
 
 Every refresh runs a promotion gate first: the learned model is used only if it
 beats the baselines on the hold-out test.

@@ -238,6 +238,10 @@ flowchart TB
   `data/habitat/`, built by `gapquest-jobs habitat`, and a per-species habitat model
   (`sdm.py`). Used in offline tests so far, not yet in the nightly `p_find`
   ([results](gap-scoring.md#habitat-covariates-20242026)).
+* `gapquest-jobs snapshot` reads GBIF's monthly snapshot on AWS with DuckDB: every
+  region in one pass, no cap per year, with the snapshot's DOI. Species are mapped to
+  GBIF Backbone keys by name. Not yet used by the nightly refresh
+  ([data-sources.md](data-sources.md#gbif-snapshot-duckdb)).
 * Three regions are live: New Jersey, Massachusetts and Maryland. The nightly
   workflow refreshes each one (a matrix job), and the API loads every
   `<region>/quests.json` in its data folder and answers from the region whose box
