@@ -25,6 +25,7 @@ from .detectability import (
 from .evaluate import EvalConfig, add_features, evaluate, format_report
 from .gaps import GapParams, cell_summary, score_gaps
 from .gbif import fetch_region, fetch_vernacular_names
+from .habitat import HABITAT_DIR, HABITAT_FEATURES, build_habitat, habitat_path, load_habitat
 from .inaturalist import update_grades
 from .predict import TRUSTED_TYPES, predict_p_find, train_p_find
 from .promotion import GateResult, promotion_gate
@@ -390,6 +391,17 @@ def run_ranker(args: argparse.Namespace) -> None:
     _write(test.to_dict(), args.out)
 
 
+def run_habitat(args: argparse.Namespace) -> None:
+    region = get_region(args.region)
+    habitat = build_habitat(region)
+    path = habitat_path(region.slug, Path(args.out))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    habitat.write_parquet(path, compression="zstd", compression_level=19)
+    means = habitat.select(HABITAT_FEATURES).mean().row(0, named=True)
+    log.info("wrote %d cells to %s", habitat.height, path)
+    print(", ".join(f"{k} {v:.3f}" for k, v in means.items()))
+
+
 def run_spatial_cv(args: argparse.Namespace) -> None:
     region = get_region(args.region)
     records, path = _records(args, region)
@@ -399,6 +411,9 @@ def run_spatial_cv(args: argparse.Namespace) -> None:
         else [int(records["year"].max())]
     )
     block_kms = tuple(float(b) for b in args.block_km.split(","))
+    habitat = None if args.no_habitat else load_habitat(region.slug)
+    if habitat is not None:
+        log.info("habitat covariates: %d cells", habitat.height)
     t = args.tracker
     reports = []
     for year in years:
@@ -415,6 +430,7 @@ def run_spatial_cv(args: argparse.Namespace) -> None:
                     EvalConfig(holdout_year=year, bootstrap=args.bootstrap),
                     block_kms,
                     args.folds,
+                    habitat,
                 ),
             }
             t.params({"holdout_year": year, "folds": args.folds, "block_km": args.block_km})
@@ -682,6 +698,14 @@ def main(argv: list[str] | None = None) -> None:
     k.add_argument("--test-year", type=int, help="year to test on (default: latest year)")
     k.add_argument("--out", help="write the report as JSON here")
     k.set_defaults(func=run_calibration)
+    hb = sub.add_parser(
+        "habitat",
+        parents=[common],
+        help="build land cover and elevation per cell (needs: uv sync --extra habitat)",
+    )
+    hb.add_argument("--region", default="us-nj")
+    hb.add_argument("--out", default=str(HABITAT_DIR), help="folder for <region>.parquet")
+    hb.set_defaults(func=run_habitat)
     sp = sub.add_parser(
         "spatial-cv",
         parents=[common],
@@ -700,6 +724,11 @@ def main(argv: list[str] | None = None) -> None:
         help="comma-separated block sizes in km; 1 = random cross-validation",
     )
     sp.add_argument("--folds", type=int, default=FOLDS)
+    sp.add_argument(
+        "--no-habitat",
+        action="store_true",
+        help="skip the habitat models even if data/habitat/<region>.parquet exists",
+    )
     sp.add_argument("--bootstrap", type=int, default=200, help="bootstrap resamples")
     sp.add_argument("--out", help="write the report as JSON here")
     sp.set_defaults(func=run_spatial_cv)

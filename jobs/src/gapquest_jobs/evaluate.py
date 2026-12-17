@@ -32,6 +32,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
 
+import numpy as np
 import polars as pl
 
 from . import learned
@@ -133,6 +134,62 @@ def average_precision(scores: pl.Series, labels: pl.Series) -> float:
     return (
         float(df.filter(pl.col("y") == 1).select((pl.col("tp") / pl.col("k")).sum()).item()) / n_pos
     )
+
+
+def per_species_auc(pairs: pl.DataFrame, scorer: str, min_positives: int = 3) -> dict:
+    """AUC computed within each species, then averaged: can the scorer tell *where*
+    a species will be newly recorded? Ranking species against each other (which
+    commonness does well) earns nothing here; a score that is constant within a
+    species gets 0.5. Species with fewer than `min_positives` new records, or with
+    no score, are left out."""
+    rows = []
+    for (species,), df in pairs.drop_nulls(scorer).group_by("species_key"):
+        pos = int(df["label"].sum())
+        if pos >= min_positives and pos < df.height:
+            rows.append((species, roc_auc(df[scorer], df["label"])))
+    aucs = pl.Series([a for _, a in rows], dtype=pl.Float64)
+    return {
+        "scorer": scorer,
+        "species": len(rows),
+        "mean_auc": float(aucs.mean()) if len(rows) else float("nan"),
+        "median_auc": float(aucs.median()) if len(rows) else float("nan"),
+    }
+
+
+def per_species_compare(
+    pairs: pl.DataFrame,
+    a: str,
+    b: str,
+    n: int = 1000,
+    seed: int = 7,
+    min_positives: int = 3,
+) -> dict:
+    """Mean per-species AUC(a) - AUC(b) over species both score, with a 95%
+    interval from resampling species."""
+    rows = []
+    for _, df in pairs.drop_nulls([a, b]).group_by("species_key"):
+        pos = int(df["label"].sum())
+        if pos >= min_positives and pos < df.height:
+            rows.append(roc_auc(df[a], df["label"]) - roc_auc(df[b], df["label"]))
+    d = np.array(rows)
+    if not len(d):
+        return {
+            "a": a,
+            "b": b,
+            "species": 0,
+            "auc_difference": float("nan"),
+            "ci95": [float("nan")] * 2,
+        }
+    rng = np.random.default_rng(seed)
+    boot = d[rng.integers(0, len(d), (n, len(d)))].mean(axis=1)
+    return {
+        "a": a,
+        "b": b,
+        "species": len(d),
+        "auc_difference": float(d.mean()),
+        "ci95": [float(np.quantile(boot, 0.025)), float(np.quantile(boot, 0.975))],
+        "share_species_a_better": float((d > 0).mean()),
+    }
 
 
 def precision_at_k(scores: pl.Series, labels: pl.Series, k: int) -> float:
