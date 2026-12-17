@@ -5,7 +5,12 @@ import polars as pl
 import pytest
 from gapquest_jobs.cli import main
 from gapquest_jobs.gaps import score_gaps
-from gapquest_jobs.gbif import fetch_vernacular_names, iter_occurrences
+from gapquest_jobs.gbif import (
+    fetch_region,
+    fetch_vernacular_names,
+    iter_occurrences,
+    years_to_fetch,
+)
 from gapquest_jobs.quests import build_quests, group_quotas, select_quests, taxon_group
 from gapquest_jobs.regions import get_region
 
@@ -104,6 +109,54 @@ def test_gbif_paging_and_parsing():
     assert len(rows) == 2 and len(calls) == 2
     assert calls[0]["gadmGid"] == "USA.31_1"
     assert pl.DataFrame(rows)["species_key"].to_list() == [7, 7]
+
+
+def _one_record_per_year(calls):
+    def handler(request: httpx.Request) -> httpx.Response:
+        year = int(request.url.params["year"])
+        calls.append(year)
+        result = {
+            "key": year * 10,
+            "speciesKey": 7,
+            "species": "Sp a",
+            "decimalLatitude": 40.1,
+            "decimalLongitude": -74.5,
+            "year": year,
+            "datasetKey": "fresh",
+        }
+        return httpx.Response(200, json={"results": [result], "endOfRecords": True})
+
+    return handler
+
+
+def test_years_to_fetch():
+    assert years_to_fetch(None, 2026, 4) == [2026, 2025, 2024, 2023]
+    earlier = pl.DataFrame({"year": [2026, 2025, 2023, 2022]})
+    # the two newest years always, plus 2024, which the earlier records lack
+    assert years_to_fetch(earlier, 2026, 4) == [2026, 2025, 2024]
+
+
+def test_incremental_download_keeps_older_years(monkeypatch):
+    import gapquest_jobs.gbif as gbif
+
+    monkeypatch.setattr(gbif.time, "sleep", lambda s: None)
+    earlier = fetch_region(
+        get_region("us-nj"),
+        years=4,
+        this_year=2026,
+        client=httpx.Client(transport=httpx.MockTransport(_one_record_per_year([]))),
+    ).with_columns(dataset_key=pl.lit("earlier"))
+    # a new year starts: 2022 leaves the window, 2027 joins it
+    calls = []
+    client = httpx.Client(transport=httpx.MockTransport(_one_record_per_year(calls)))
+    records = fetch_region(
+        get_region("us-nj"), years=4, this_year=2027, client=client, previous=earlier
+    )
+    assert calls == [2027, 2026]
+    assert records["year"].to_list() == [2027, 2026, 2025, 2024]
+    # downloaded years are replaced, older years keep their earlier records and credit
+    assert records["dataset_key"].to_list() == ["fresh", "fresh", "earlier", "earlier"]
+    assert records.schema == earlier.schema
 
 
 def test_gbif_waits_out_rate_limits(monkeypatch):

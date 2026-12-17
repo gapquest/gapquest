@@ -132,26 +132,57 @@ def iter_occurrences(client: httpx.Client, region: Region, year: int, cap: int) 
         time.sleep(PAGE_PAUSE)
 
 
+RECENT_YEARS = 2  # years downloaded again on an incremental run
+
+
+def years_to_fetch(
+    previous: pl.DataFrame | None, this_year: int, years: int, recent: int = RECENT_YEARS
+) -> list[int]:
+    """Years to download, newest first. Without earlier records: every year in
+    the window. With them: the `recent` newest years (still growing as people
+    upload) and any older year the earlier records lack."""
+    window = range(this_year, this_year - years, -1)
+    if previous is None:
+        return list(window)
+    have = set(previous["year"].unique().to_list())
+    return [y for y in window if y > this_year - recent or y not in have]
+
+
 def fetch_region(
     region: Region,
     years: int = 10,
     per_year_cap: int = 10_000,
     client: httpx.Client | None = None,
+    previous: pl.DataFrame | None = None,
+    this_year: int | None = None,
 ) -> pl.DataFrame:
-    """Fetch up to `per_year_cap` records for each of the last `years` years."""
+    """Records for each of the last `years` years, up to `per_year_cap` a year.
+    With `previous` (an earlier download), only the recent years and missing
+    years are downloaded; the other years are kept from `previous`."""
     own = client is None
     client = client or httpx.Client(headers={"User-Agent": "gapquest-jobs/0.1 (open source)"})
+    this_year = this_year or date.today().year
+    fetch = years_to_fetch(previous, this_year, years)
     try:
-        this_year = date.today().year
         rows: list[dict] = []
-        for year in range(this_year, this_year - years, -1):
+        for year in fetch:
             before = len(rows)
             rows.extend(iter_occurrences(client, region, year, per_year_cap))
             log.info("GBIF %s %s: %d records", region.slug, year, len(rows) - before)
-        return pl.DataFrame(rows, schema=COLUMNS)
     finally:
         if own:
             client.close()
+    fresh = pl.DataFrame(rows, schema=COLUMNS)
+    if previous is None:
+        return fresh
+    first_year = this_year - years + 1
+    kept = (
+        previous.select(list(COLUMNS))
+        .cast(COLUMNS)
+        .filter(pl.col("year").is_between(first_year, this_year) & ~pl.col("year").is_in(fetch))
+    )
+    log.info("kept %d earlier records for the years not downloaded again", kept.height)
+    return pl.concat([fresh, kept]).sort("year", descending=True, maintain_order=True)
 
 
 def _tidy_name(name: str) -> str:

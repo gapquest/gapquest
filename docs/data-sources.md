@@ -11,6 +11,11 @@
 
 * Quests are aggregated, derived data (a species name and a 1 km cell). We do not
   redistribute raw records in the app.
+* The nightly refresh downloads only the two newest years from GBIF and keeps the
+  older years from the night before (stored in the GitHub Actions cache). Every
+  Sunday, or when run by hand with `full`, it downloads every year again, so
+  corrections GBIF makes to older records arrive within a week. Kept records keep
+  their dataset key, so their credit is unchanged.
 * Published analyses must cite GBIF with a download DOI. The production pipeline will
   switch from the paged search API to the GBIF download API, which issues one.
 * Sightings that GapQuest users make are uploaded to iNaturalist under the user's own
