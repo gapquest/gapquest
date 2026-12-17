@@ -155,8 +155,12 @@ Full write-up with a worked example and evaluation plan: [novelty.md](novelty.md
   for everyone, and was a time-limited study.
 * **eBird Targets** and iNaturalist's "species you haven't seen" lists recommend for the
   person's own life list, not for science's gaps.
-* **Adaptive sampling** and active learning for species distribution models have been
-  studied for professional surveys, not for personal recommendations.
+* **DECIDE** (UKCEH) suggests places to record butterflies and moths from model
+  uncertainty, the same for everyone (Mondain-Monval et al., MEE 2024).
+  **Callaghan et al.** (2019, 2023) valued single checklists and used priority maps.
+* **Bragg et al.** (HCOMP 2014) route crowdsourcing tasks by information gain and worker
+  skill, and prove the multi-worker objective is submodular; so N4's diminishing
+  returns are known, not new.
 
 **What GapQuest adds:**
 
@@ -165,7 +169,7 @@ Full write-up with a worked example and evaluation plan: [novelty.md](novelty.md
 | N1 | **Value-of-information recommender** for citizen science | Ranks by expected information gain about species-in-cell occupancy, not clicks or location effort | Information gained per recommendation vs. distance-only, effort-only and Avicaching-style baselines |
 | N2 | **Personal detectability** in the objective | Uses imperfect detection from ecology (occupancy models) *per person*, so a beetle expert gets beetle gaps | Calibration of P(detect); lift in confirmed finds. Per-species step built: see gap-scoring.md |
 | N3 | **Non-detection quests** | Turns "searched and didn't find" into structured absence data with effort, which opportunistic apps lack | Number of absence records; gain in occupancy-model accuracy (AUC) with them |
-| N4 | **Multi-user coordination** | Discounts quests others hold, so the crowd covers more gaps instead of herding | Distinct cells and species covered per 100 quests, A/B against no coordination |
+| N4 | **Multi-user coordination** | Discounts quests others hold by their exact extra information, so the crowd covers more gaps instead of herding (the objective's properties are known; the use for volunteer quests is not) | Distinct cells and species covered per 100 quests, A/B against no coordination |
 | N5 | **Closed impact loop** | Tracks each sighting through GBIF downloads to the papers that cite them | Records → downloads → citing papers per user, shown in the app |
 | N6 | **All taxa, every region, open source** | Species-level quests for plants, insects, fungi and birds; any region GBIF covers | Regions live; external contributors |
 
