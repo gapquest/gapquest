@@ -169,17 +169,28 @@ def refresh(args: argparse.Namespace) -> None:
     params = GapParams()
     lat0 = region.center[0]
     t = args.tracker
-    with t.run(f"gapquest/{region.slug}/refresh", "refresh", _data_tags(region, path, records)):
+    with (
+        t.run(f"gapquest/{region.slug}/refresh", "refresh", _data_tags(region, path, records)),
+        t.span("refresh", {"region": region.slug, "records": records.height}) as root,
+    ):
         t.params(params.__dict__, "gap")
-        gaps = score_gaps(records, lat0, params)
+        with t.span("score_gaps", {"cell_km": params.cell_km}) as s:
+            gaps = score_gaps(records, lat0, params)
+            _outputs(s, {"rows": gaps.height})
         model_info = None
-        model = None if args.no_model else train_p_find(records, lat0, params)
+        model = None
+        if not args.no_model:
+            with t.span("train_p_find") as s:
+                model = train_p_find(records, lat0, params)
+                _outputs(s, model.summary() if model is not None else {"model": None})
         if model is not None:
             # Promotion gate: re-run the hold-out test with the same recipe first.
-            report = evaluate(
-                records, lat0, EvalConfig(holdout_year=model.label_year, params=params)
-            )
-            gate = promotion_gate(report)
+            with t.span("promotion_gate", {"holdout_year": model.label_year}) as s:
+                report = evaluate(
+                    records, lat0, EvalConfig(holdout_year=model.label_year, params=params)
+                )
+                gate = promotion_gate(report)
+                _outputs(s, gate.to_dict())
             t.params(learned.GBM_PARAMS, "gbm")
             t.params(model.summary(), "model")
             t.metrics(gate.metrics, "gate")
@@ -204,11 +215,17 @@ def refresh(args: argparse.Namespace) -> None:
                 log.warning("promotion gate failed, using the gap score: %s", gate.reasons)
                 model = None
         if model:
-            gaps = predict_p_find(gaps, records, lat0, params, model=model)
-            reports = load_reports(_reports_source(args)).filter(pl.col("region") == region.slug)
-            search = targeted_detectability(reports, records, lat0)
-            det_params = DetectParams(targeted_level=search["level"])
-            gaps, det_summary = add_detectability(gaps, records, lat0, det_params)
+            with t.span("predict_p_find") as s:
+                gaps = predict_p_find(gaps, records, lat0, params, model=model)
+                _outputs(s, {"rows": gaps.height})
+            with t.span("detectability") as s:
+                reports = load_reports(_reports_source(args)).filter(
+                    pl.col("region") == region.slug
+                )
+                search = targeted_detectability(reports, records, lat0)
+                det_params = DetectParams(targeted_level=search["level"])
+                gaps, det_summary = add_detectability(gaps, records, lat0, det_params)
+                _outputs(s, {"targeted_search": search, "summary": det_summary})
             model_info = (model_info or {}) | {
                 "detectability": det_summary,
                 "targeted_search": search,
@@ -216,15 +233,21 @@ def refresh(args: argparse.Namespace) -> None:
             t.metrics(search, "search_reports")
             log.info("targeted-search detectability: %s", search)
             t.params(det_summary, "detect")
-        cells = cell_summary(records, gaps, lat0, params.cell_km)
-        quests = build_quests(gaps, records, region, limit=args.limit)
+        with t.span("build_quests", {"limit": args.limit}) as s:
+            cells = cell_summary(records, gaps, lat0, params.cell_km)
+            quests = build_quests(gaps, records, region, limit=args.limit)
+            _outputs(s, {"quests": quests.height, "top": quests.head(3).to_dicts()})
 
         if not args.no_names and (args.names or not args.records):
             species = quests.select("species_key", "scientific_name").unique()
-            names = fetch_vernacular_names(
-                species["species_key"].to_list(),
-                scientific_names=dict(species.iter_rows()),
-            )
+            with t.span(
+                "fetch_vernacular_names", {"species": species.height}, span_type="TOOL"
+            ) as s:
+                names = fetch_vernacular_names(
+                    species["species_key"].to_list(),
+                    scientific_names=dict(species.iter_rows()),
+                )
+                _outputs(s, {"names": len(names)})
             quests = build_quests(gaps, records, region, common_names=names, limit=args.limit)
 
         if not args.skip_checks:
@@ -249,11 +272,20 @@ def refresh(args: argparse.Namespace) -> None:
         )
         log.info("wrote %d quests to %s", quests.height, out)
         if model and not args.no_ranker:
-            nightly_ranker(records, region, model.label_year, out_dir, t)
+            with t.span("nightly_ranker", {"label_year": model.label_year}) as s:
+                _, ranker_gate = nightly_ranker(records, region, model.label_year, out_dir, t)
+                _outputs(s, ranker_gate.to_dict())
         elif (out_dir / "ranker.json").exists():
             # No p_find (or ranker switched off): the learned ranker cannot be served.
             (out_dir / "ranker.json").unlink()
             log.info("removed stale %s", out_dir / "ranker.json")
+        _outputs(root, {"quests": quests.height, "p_find": model is not None})
+
+
+def _outputs(span, outputs: dict) -> None:
+    """Set a span's outputs; `span` is None when tracking is off."""
+    if span is not None:
+        span.set_outputs(outputs)
 
 
 def run_load(args: argparse.Namespace) -> None:
