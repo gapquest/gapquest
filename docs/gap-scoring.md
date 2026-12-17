@@ -679,6 +679,9 @@ and intervals that treat 1 km cells as independent are too narrow.
 * **Logistic regression is as good as the boosted trees** under blocking (within
   0.03 either way), which supports serving the simpler model if it ever matters.
 
+With all records instead of 10,000 a year, the edge over commonness becomes clear
+in all 9 region-years ([More data](#more-data-the-uncapped-gbif-snapshot-20242026)).
+
 **Why this matters.** A model that mostly learns "common species get recorded" is a
 good recommender input but a weak scientific model of where species live. Its inputs
 are all records, so it cannot know about habitat. The next section adds habitat.
@@ -735,7 +738,7 @@ dealt among revisited cells only here; a different random deal moves AUC by abou
   it had learned mostly *which* species get recorded. Habitat raises this in all 9
   region-years, by +0.03 to +0.10, every interval above zero.
 * **The habitat-only species model is the best at *where* in most years.** It has the
-  highest within-species AUC in 6 of 9 region-years and beats neighbouring records in
+  highest within-species AUC in 5 of 9 region-years and beats neighbouring records in
   all 9 (significant in 2). So habitat alone predicts where a species will turn up at
   least as well as nearby sightings do.
 * **The numbers are modest.** Within-species AUC of 0.60–0.67 is typical for
@@ -746,6 +749,121 @@ dealt among revisited cells only here; a different random deal moves AUC by abou
 **What is not done yet.** Climate (PRISM moved its download service), finer habitat
 classes, and serving: the nightly `p_find` model still uses no habitat. Adding it
 must pass the promotion gate like any model change.
+
+## More data: the uncapped GBIF snapshot (2024–2026)
+
+All tests above used at most **10,000 records per year** per region, the most the
+GBIF search API pages through. GBIF's monthly snapshot
+([`gapquest-jobs snapshot`](data-sources.md#gbif-snapshot-duckdb)) has no such cap.
+This section repeats the habitat test above on **all** records of the last 10 years
+(2017–2026), to see which results were caused by the cap.
+
+**Data.** GBIF snapshot of 1 December 2026, cited as GBIF.org (1 December 2026) GBIF
+Occurrence Download https://doi.org/10.15468/dl.kbnnz3. Same filters as the API
+download; records whose name has no GBIF Backbone species are dropped (0.1–0.2%).
+
+| Region | Records, capped | Records, uncapped | Records in 2026, capped → uncapped |
+| --- | --- | --- | --- |
+| New Jersey | 99,974 | 854,672 | 10,069 → 120,948 |
+| Massachusetts | 99,867 | 1,450,207 | 10,064 → 237,168 |
+| Maryland | 100,388 | 1,146,250 | 10,082 → 189,620 |
+
+**Method.** Exactly as in the habitat section: `gapquest-jobs spatial-cv` with blocks
+of 1, 5, 10 and 25 km, 5 folds, habitat on, hidden years 2024–2026, block bootstrap
+(200 resamples) for pooled AUC and species bootstrap (1000) for AUC within species.
+The capped numbers below come from the habitat results file, which deals blocks the
+same way. Results:
+[spatial-cv-uncapped-us-ma-us-md-us-nj-2024-2026.json](results/spatial-cv-uncapped-us-ma-us-md-us-nj-2024-2026.json).
+
+The test is much larger with all records. In a typical year it has 17,000–48,000 new
+species-in-cell records instead of about 1,000, 230–340 blocks of 10 km instead of
+about 100–130, and 1,100–1,800 species with 3+ new records instead of 80–150. The
+test set changes too: it now holds many rare species the capped sample never saw, so
+**AUC levels are not comparable** between capped and uncapped. The differences
+between models on the same data are.
+
+**Pooled AUC, 10 km blocks** (blocked models; differences with 95% intervals over
+blocks; **bold** = interval excludes zero):
+
+| Region, year | Learned − commonness, capped | Learned − commonness, uncapped | + habitat − commonness, capped | + habitat − commonness, uncapped | Uncapped AUC: learned / + habitat / commonness |
+| --- | --- | --- | --- | --- | --- |
+| New Jersey 2024 | −0.007 (−0.028 to +0.022) | **+0.048 (+0.035 to +0.058)** | +0.005 (−0.017 to +0.039) | **+0.058 (+0.045 to +0.073)** | 0.747 / 0.758 / 0.700 |
+| New Jersey 2025 | +0.010 (−0.013 to +0.038) | **+0.042 (+0.032 to +0.049)** | **+0.034 (+0.016 to +0.058)** | **+0.059 (+0.049 to +0.068)** | 0.758 / 0.775 / 0.716 |
+| New Jersey 2026 | **+0.018 (+0.001 to +0.042)** | **+0.038 (+0.030 to +0.045)** | **+0.028 (+0.010 to +0.049)** | **+0.056 (+0.046 to +0.065)** | 0.758 / 0.776 / 0.720 |
+| Massachusetts 2024 | **+0.026 (+0.001 to +0.047)** | **+0.046 (+0.037 to +0.055)** | **+0.056 (+0.034 to +0.076)** | **+0.068 (+0.059 to +0.080)** | 0.765 / 0.787 / 0.719 |
+| Massachusetts 2025 | **+0.029 (+0.013 to +0.048)** | **+0.049 (+0.042 to +0.057)** | **+0.045 (+0.025 to +0.072)** | **+0.070 (+0.063 to +0.079)** | 0.774 / 0.794 / 0.725 |
+| Massachusetts 2026 | **+0.029 (+0.005 to +0.052)** | **+0.042 (+0.037 to +0.047)** | **+0.055 (+0.031 to +0.081)** | **+0.064 (+0.058 to +0.070)** | 0.782 / 0.805 / 0.741 |
+| Maryland 2024 | **+0.021 (+0.008 to +0.031)** | **+0.051 (+0.042 to +0.060)** | **+0.038 (+0.019 to +0.052)** | **+0.068 (+0.061 to +0.077)** | 0.759 / 0.776 / 0.707 |
+| Maryland 2025 | **+0.029 (+0.020 to +0.043)** | **+0.045 (+0.038 to +0.052)** | **+0.040 (+0.029 to +0.057)** | **+0.060 (+0.053 to +0.067)** | 0.770 / 0.785 / 0.725 |
+| Maryland 2026 | +0.002 (−0.010 to +0.012) | **+0.043 (+0.038 to +0.048)** | **+0.014 (+0.001 to +0.026)** | **+0.058 (+0.052 to +0.064)** | 0.778 / 0.793 / 0.735 |
+
+**Within species, 10 km blocks** (mean AUC over species with 3+ new records, capped →
+uncapped; difference with 95% interval over species):
+
+| Region, year | Species | Learned | + habitat | Habitat model | Neighbours | + habitat − learned, capped | + habitat − learned, uncapped |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| New Jersey 2024 | 152 → 1,103 | 0.550 → 0.649 | 0.585 → 0.677 | 0.613 → 0.605 | 0.587 → 0.624 | **+0.036 (+0.016 to +0.056)** | **+0.028 (+0.023 to +0.033)** |
+| New Jersey 2025 | 137 → 1,211 | 0.545 → 0.654 | 0.614 → 0.690 | 0.604 → 0.622 | 0.590 → 0.626 | **+0.070 (+0.046 to +0.093)** | **+0.036 (+0.032 to +0.041)** |
+| New Jersey 2026 | 127 → 1,234 | 0.564 → 0.643 | 0.607 → 0.684 | 0.604 → 0.619 | 0.606 → 0.619 | **+0.043 (+0.015 to +0.072)** | **+0.041 (+0.037 to +0.046)** |
+| Massachusetts 2024 | 137 → 1,661 | 0.598 → 0.681 | 0.655 → 0.729 | 0.649 → 0.643 | 0.634 → 0.639 | **+0.057 (+0.034 to +0.082)** | **+0.048 (+0.045 to +0.052)** |
+| Massachusetts 2025 | 82 → 1,781 | 0.594 → 0.683 | 0.625 → 0.726 | 0.661 → 0.637 | 0.583 → 0.633 | **+0.031 (+0.001 to +0.061)** | **+0.042 (+0.039 to +0.045)** |
+| Massachusetts 2026 | 91 → 1,770 | 0.568 → 0.683 | 0.670 → 0.728 | 0.649 → 0.644 | 0.615 → 0.641 | **+0.102 (+0.072 to +0.129)** | **+0.045 (+0.042 to +0.048)** |
+| Maryland 2024 | 136 → 1,488 | 0.550 → 0.674 | 0.615 → 0.706 | 0.626 → 0.600 | 0.607 → 0.621 | **+0.065 (+0.044 to +0.087)** | **+0.032 (+0.028 to +0.035)** |
+| Maryland 2025 | 104 → 1,562 | 0.583 → 0.679 | 0.614 → 0.710 | 0.643 → 0.613 | 0.604 → 0.626 | **+0.031 (+0.007 to +0.055)** | **+0.031 (+0.028 to +0.035)** |
+| Maryland 2026 | 101 → 1,562 | 0.534 → 0.676 | 0.600 → 0.711 | 0.629 → 0.618 | 0.600 → 0.628 | **+0.065 (+0.038 to +0.096)** | **+0.035 (+0.032 to +0.038)** |
+
+**What changed**
+
+* **The learned model beats commonness without habitat, everywhere.** With all
+  records it beats species commonness in all 9 region-years, by +0.04 to +0.05 AUC at
+  10 km, and at every other block size (1, 5 and 25 km: +0.03 to +0.05), with every
+  interval over blocks above zero. On the capped
+  sample it did so in only 4 of 9 region-years in the first spatial test and 6 of 9
+  in the habitat run's deal of blocks. New Jersey's capped result never beat
+  commonness without habitat in the first test, and only just in 2026 in the second
+  (lower end +0.001). The weak edge over commonness was mostly a result of too little
+  data, not of a model that only learns commonness.
+* **The model now knows much more about *where*.** Without habitat, its AUC within
+  species rises from 0.53–0.60 to 0.64–0.68 in every region-year. With habitat it
+  reaches 0.68–0.73, and it beats neighbouring records within species in all 9
+  region-years (capped: 2 of 9).
+* **Holding out whole blocks costs almost nothing.** The model trained without a
+  block's labels loses 0.001–0.006 AUC at 10 km and at most 0.009 at 25 km (capped:
+  up to 0.02). More training places make it carry over better to unseen ones.
+* **The gap between the learned and the hand-built gap model grows**, from +0.10 to
+  +0.20 AUC to +0.19 to +0.23. The gap model gains little from more records.
+
+**What did not change**
+
+* **Habitat still helps**, by about the same amount: +0.011 to +0.023 pooled AUC on
+  top of the learned model (capped: +0.010 to +0.030, significant in 7 of 9), and
+  +0.03 to +0.05 within species, in all 9 region-years with intervals above zero. The capped within-species gains were larger in some years
+  (up to +0.10) but very uncertain; the uncapped ones are smaller and much more
+  certain.
+* **The order of models** is the same: learned + habitat first, then learned, then
+  commonness, then the gap model, in all 9 uncapped region-years (capped: 8 of 9;
+  in New Jersey 2024 commonness was ahead of the learned model).
+
+**What got worse**
+
+* **The habitat-only species model no longer beats neighbouring records.** Capped, it
+  had the best within-species AUC in 5 of 9 region-years. Uncapped, it is never the
+  best: it ties with neighbours in 5 region-years and is worse in 4 (New Jersey 2024
+  and all three Maryland years, by 0.010–0.020). With more records, nearby sightings
+  carry more information, and the uncapped test includes many rare species whose
+  habitat model rests on few cells. Habitat helps as an input to the learned model,
+  not on its own.
+
+**Limits**
+
+* Intervals within species are over species, which are not independent of place;
+  with 1,100–1,800 species they are narrow and likely too narrow.
+* The test labels still come from where people chose to look, and 2025 and 2026 will
+  keep growing as late records reach GBIF.
+* Cost: the full grid took 28 minutes and 4.5 GB of memory for New Jersey, 65 minutes
+  and 6.5 GB for Massachusetts, and 47 minutes and 5.0 GB for Maryland, on a laptop.
+* These runs were not logged in MLflow; no served model changes here. Serving the
+  snapshot and habitat in nightly training must still pass the promotion gate.
 
 ## Further evaluation
 
