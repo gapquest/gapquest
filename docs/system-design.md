@@ -234,6 +234,10 @@ flowchart TB
 * `gapquest-jobs spatial-cv` tests the learned model on 5–25 km blocks of the map it
   never trained on, with intervals that resample whole blocks
   ([results](gap-scoring.md#spatial-block-cross-validation-20242026)).
+* Habitat covariates per 1 km cell (NLCD land cover, 3DEP elevation) in
+  `data/habitat/`, built by `gapquest-jobs habitat`, and a per-species habitat model
+  (`sdm.py`). Used in offline tests so far, not yet in the nightly `p_find`
+  ([results](gap-scoring.md#habitat-covariates-20242026)).
 * Three regions are live: New Jersey, Massachusetts and Maryland. The nightly
   workflow refreshes each one (a matrix job), and the API loads every
   `<region>/quests.json` in its data folder and answers from the region whose box

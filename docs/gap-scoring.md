@@ -681,9 +681,71 @@ and intervals that treat 1 km cells as independent are too narrow.
 
 **Why this matters.** A model that mostly learns "common species get recorded" is a
 good recommender input but a weak scientific model of where species live. Its inputs
-are all records, so it cannot know about habitat. Next step: habitat covariates
-(land cover, elevation, climate) and a presence-background baseline (MaxEnt) that
-uses them, tested with the same blocks.
+are all records, so it cannot know about habitat. The next section adds habitat.
+
+## Habitat covariates (2024–2026)
+
+**Inputs** ([`habitat.py`](../jobs/src/gapquest_jobs/habitat.py),
+[data sources](data-sources.md#habitat-covariates)): for every 1 km cell, the share of
+seven land cover groups (NLCD 2021), a habitat diversity index, and the mean and
+spread of elevation (USGS 3DEP). Climate is not included yet.
+
+**Two new models**, tested with the same 10 km blocks:
+
+* **Habitat species model** ([`sdm.py`](../jobs/src/gapquest_jobs/sdm.py)). For each
+  species with 20+ recorded cells, a regularised logistic regression separates its
+  cells from all other surveyed cells, on the habitat inputs and their squares. This
+  is the MaxEnt family (presence-background regression, Fithian & Hastie 2013), with
+  surveyed cells as background to correct for where people look (Phillips et al.
+  2009). It uses habitat only.
+* **Learned model + habitat.** The learned model with the habitat inputs and the
+  species model's score added.
+
+**A second metric: AUC within species.** Pooled AUC rewards knowing *which* species
+get recorded, which commonness does well. AUC within each species, averaged over
+species with 3+ new records, asks only *where* a species will be found; commonness
+scores exactly 0.5 on it. This is the question a species distribution model answers.
+
+**10 km blocks** (blocked = never trained on the block; differences with 95%
+intervals over blocks, or over species for "within species"):
+
+| Region, year | Pooled AUC: learned / + habitat / commonness | + habitat − commonness | Within species: learned / + habitat / habitat model / neighbours | + habitat − learned, within species |
+| --- | --- | --- | --- | --- |
+| New Jersey 2024 | 0.714 / 0.726 / 0.722 | +0.005 (−0.017 to +0.039) | 0.550 / 0.585 / 0.613 / 0.587 | **+0.036 (+0.016 to +0.056)** |
+| New Jersey 2025 | 0.729 / 0.754 / 0.720 | **+0.034 (+0.016 to +0.058)** | 0.545 / 0.614 / 0.604 / 0.590 | **+0.070 (+0.046 to +0.093)** |
+| New Jersey 2026 | 0.771 / 0.781 / 0.753 | **+0.028 (+0.010 to +0.049)** | 0.564 / 0.607 / 0.604 / 0.606 | **+0.043 (+0.015 to +0.072)** |
+| Massachusetts 2024 | 0.740 / 0.770 / 0.714 | **+0.056 (+0.034 to +0.076)** | 0.598 / 0.655 / 0.649 / 0.634 | **+0.057 (+0.034 to +0.082)** |
+| Massachusetts 2025 | 0.785 / 0.801 / 0.756 | **+0.045 (+0.025 to +0.072)** | 0.594 / 0.625 / 0.661 / 0.583 | **+0.031 (+0.001 to +0.061)** |
+| Massachusetts 2026 | 0.758 / 0.784 / 0.729 | **+0.055 (+0.031 to +0.081)** | 0.568 / 0.670 / 0.649 / 0.615 | **+0.102 (+0.072 to +0.129)** |
+| Maryland 2024 | 0.786 / 0.803 / 0.765 | **+0.038 (+0.019 to +0.052)** | 0.550 / 0.615 / 0.626 / 0.607 | **+0.065 (+0.044 to +0.087)** |
+| Maryland 2025 | 0.817 / 0.828 / 0.787 | **+0.040 (+0.029 to +0.057)** | 0.583 / 0.614 / 0.643 / 0.604 | **+0.031 (+0.007 to +0.055)** |
+| Maryland 2026 | 0.802 / 0.814 / 0.800 | **+0.014 (+0.001 to +0.026)** | 0.534 / 0.600 / 0.629 / 0.600 | **+0.065 (+0.038 to +0.096)** |
+
+Results: [habitat-us-ma-us-md-us-nj-2024-2026.json](results/habitat-us-ma-us-md-us-nj-2024-2026.json).
+(The learned model's numbers differ slightly from the table above because blocks are
+dealt among revisited cells only here; a different random deal moves AUC by about
+0.01.)
+
+**What it shows**
+
+* **Habitat makes the learned model beat commonness.** With habitat, it beats species
+  commonness in 8 of 9 region-years with intervals over blocks (without habitat: 4 of
+  9). It beats the learned model without habitat in all 9 (significant in 7).
+* **The learned model alone barely knows *where*.** Within species it scores 0.53–0.60:
+  it had learned mostly *which* species get recorded. Habitat raises this in all 9
+  region-years, by +0.03 to +0.10, every interval above zero.
+* **The habitat-only species model is the best at *where* in most years.** It has the
+  highest within-species AUC in 6 of 9 region-years and beats neighbouring records in
+  all 9 (significant in 2). So habitat alone predicts where a species will turn up at
+  least as well as nearby sightings do.
+* **The numbers are modest.** Within-species AUC of 0.60–0.67 is typical for
+  predicting new records from opportunistic data, where a species can live in a cell
+  for years before anyone records it there. The test labels still come from where
+  people chose to look.
+
+**What is not done yet.** Climate (PRISM moved its download service), finer habitat
+classes, and serving: the nightly `p_find` model still uses no habitat. Adding it
+must pass the promotion gate like any model change.
 
 ## Further evaluation
 

@@ -35,19 +35,22 @@ def test_blocked_predictions_never_train_on_their_own_fold(monkeypatch):
     seen = []
 
     class Model:
+        numeric = ()
+
         def __init__(self, train):
             self.folds = set(train["fold"].to_list())
 
         def predict(self, test):
-            seen.append((self.folds, set(test["fold"].to_list())))
+            seen.append((self.folds, set(fold_of[c] for c in test["cx"].to_list())))
             return test.with_columns(
                 pl.lit(0.5).alias("learned_gbm"), pl.lit(0.5).alias("learned_logistic")
             )
 
-    monkeypatch.setattr(sc.learned, "fit", lambda train, seed: Model(train))
+    monkeypatch.setattr(sc.learned, "fit", lambda train, seed, extra=(): Model(train))
     pairs = pl.DataFrame(
         {"species_key": [1, 1, 1], "cx": [0, 1, 2], "cy": [0, 0, 0], "fold": [0, 1, 2]}
-    )
+    ).with_columns(pl.lit("x").alias("group"))
+    fold_of = dict(zip(pairs["cx"], pairs["fold"], strict=True))
     out = blocked_predictions(pairs, pairs, folds=3, seed=0)
     assert out["learned_gbm_blocked"].to_list() == [0.5, 0.5, 0.5]
     assert all(not (trained & tested) for trained, tested in seen) and len(seen) == 3
@@ -81,3 +84,26 @@ def test_spatial_report_runs_on_a_small_region():
         assert all(0.0 <= r["auc"] <= 1.0 for r in size["scores"])
         assert {c["resample"] for c in size["comparisons"]} == {"cell", "block"}
     assert report["block_sizes"][1]["blocks"] < report["block_sizes"][0]["blocks"]
+
+
+def test_spatial_report_with_habitat_adds_models_and_per_species_scores():
+    import random
+
+    from gapquest_jobs.habitat import HABITAT_FEATURES
+
+    rng = random.Random(5)
+    habitat = pl.DataFrame(
+        [
+            {"cx": 4000 + cx, "cy": 4500 + cy, **{f: rng.random() for f in HABITAT_FEATURES}}
+            for cx in range(12)
+            for cy in range(12)
+        ]
+    ).with_columns(pl.col("cx", "cy").cast(pl.Int32))
+    cfg = EvalConfig(holdout_year=2022, min_holdout_effort=1, bootstrap=10)
+    report = spatial_report(_records(), LAT0, cfg, block_kms=(3,), folds=3, habitat=habitat)
+    size = report["block_sizes"][0]
+    names = {r["scorer"] for r in size["scores"]}
+    assert {"habitat_gbm_blocked", "habitat_sdm"} <= names
+    per = {r["scorer"]: r for r in size["per_species"]}
+    assert per["common_species"]["species"] == 0 or per["common_species"]["mean_auc"] == 0.5
+    assert len(size["per_species_comparisons"]) == 3

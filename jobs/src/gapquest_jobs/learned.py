@@ -59,6 +59,17 @@ class LearnedGapModels:
     gbm: HistGradientBoostingClassifier
     logistic: object
     groups: list[str]
+    # Extra numeric inputs (e.g. habitat covariates, spatial_cv.py). Empty in
+    # production, where the inputs are exactly FEATURES.
+    extra: tuple[str, ...] = ()
+
+    @property
+    def numeric(self) -> tuple[str, ...]:
+        return NUMERIC_FEATURES + self.extra
+
+    @property
+    def features(self) -> tuple[str, ...]:
+        return self.numeric + CATEGORICAL_FEATURES
 
     def group_codes(self, pairs: pl.DataFrame) -> pl.DataFrame:
         """Encode taxon groups with the training vocabulary; unseen groups get -1."""
@@ -69,15 +80,15 @@ class LearnedGapModels:
 
     def predict(self, pairs: pl.DataFrame) -> pl.DataFrame:
         coded = self.group_codes(pairs)
-        x_all = coded.select(FEATURES).to_numpy().astype(float)
-        x_num = coded.select(NUMERIC_FEATURES).to_numpy().astype(float)
+        x_all = coded.select(self.features).to_numpy().astype(float)
+        x_num = coded.select(self.numeric).to_numpy().astype(float)
         return coded.drop("group_code").with_columns(
             pl.Series("learned_gbm", self.gbm.predict_proba(x_all)[:, 1]),
             pl.Series("learned_logistic", self.logistic.predict_proba(x_num)[:, 1]),
         )
 
 
-def fit(train_pairs: pl.DataFrame, seed: int = 7) -> LearnedGapModels:
+def fit(train_pairs: pl.DataFrame, seed: int = 7, extra: tuple[str, ...] = ()) -> LearnedGapModels:
     groups = (
         train_pairs.group_by("group")
         .len()
@@ -85,7 +96,7 @@ def fit(train_pairs: pl.DataFrame, seed: int = 7) -> LearnedGapModels:
         .head(30)["group"]
         .to_list()
     )
-    models = LearnedGapModels(gbm=None, logistic=None, groups=groups)  # type: ignore[arg-type]
+    models = LearnedGapModels(gbm=None, logistic=None, groups=groups, extra=tuple(extra))  # type: ignore[arg-type]
     # Joins do not keep row order, and the GBM's early-stopping split depends on it:
     # sort so the same data always gives the same model.
     coded = models.group_codes(train_pairs).sort("species_key", "cx", "cy")
@@ -98,12 +109,12 @@ def fit(train_pairs: pl.DataFrame, seed: int = 7) -> LearnedGapModels:
 
     models.gbm = HistGradientBoostingClassifier(
         **GBM_PARAMS,
-        categorical_features=[len(NUMERIC_FEATURES)],
+        categorical_features=[len(models.numeric)],
         random_state=seed,
-    ).fit(coded.select(FEATURES).to_numpy().astype(float), y)
+    ).fit(coded.select(models.features).to_numpy().astype(float), y)
 
     models.logistic = make_pipeline(StandardScaler(), LogisticRegression(max_iter=2000, C=1.0)).fit(
-        coded.select(NUMERIC_FEATURES).to_numpy().astype(float), y
+        coded.select(models.numeric).to_numpy().astype(float), y
     )
     return models
 
@@ -116,7 +127,7 @@ def feature_importance(
     coded = models.group_codes(test_pairs)
     result = permutation_importance(
         models.gbm,
-        coded.select(FEATURES).to_numpy().astype(float),
+        coded.select(models.features).to_numpy().astype(float),
         coded["label"].to_numpy(),
         scoring="roc_auc",
         n_repeats=5,
@@ -124,6 +135,8 @@ def feature_importance(
     )
     rows = [
         {"feature": f, "auc_drop": float(m), "std": float(s)}
-        for f, m, s in zip(FEATURES, result.importances_mean, result.importances_std, strict=True)
+        for f, m, s in zip(
+            models.features, result.importances_mean, result.importances_std, strict=True
+        )
     ]
     return sorted(rows, key=lambda r: r["auc_drop"], reverse=True)
