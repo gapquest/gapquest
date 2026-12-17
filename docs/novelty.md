@@ -1,6 +1,6 @@
 # GapQuest: what is new in its recommendation engine
 
-*As of 7 December 2026.* See also [system-design.md](system-design.md) and [gap-scoring.md](gap-scoring.md).
+*As of 17 December 2026, after a prior-art search.* See also [system-design.md](system-design.md) and [gap-scoring.md](gap-scoring.md).
 
 ## Summary
 
@@ -25,17 +25,60 @@ A thousandth photo of a common bird in a city park adds almost nothing. One care
 
 ## What existed before
 
-The closest earlier work is **Avicaching** (Cornell, 2015–2016), which gave eBird birders points for visiting under-sampled locations in a pilot in two New York counties. It showed the idea works: 19% of observations in the pilot counties shifted to the target locations ([Xue et al., AAMAS 2016](https://www.cs.cornell.edu/gomes/pdf/2016_xue_aamas_avicaching.pdf); [Cornell news](https://news.cornell.edu/node/285434)). GapQuest builds on that result and goes further in the ways listed below.
+Every part of GapQuest has close earlier work. What we did not find, in a search of
+about 80 queries across recommender systems, crowdsourcing and ecology, is all the
+parts together. "Not found" means not found in that search, not proof that nothing
+exists.
 
-| Prior work | What it recommends | What it does not do |
+**Steering volunteers to useful places.** Avicaching (Cornell) gave eBird birders
+points for visiting under-sampled locations; in its New York pilot, 19% of
+observations moved to the target locations ([Xue et al., AAMAS 2016](https://www.cs.cornell.edu/gomes/pdf/2016_xue_aamas_avicaching.pdf)).
+The UK's DECIDE tool (UKCEH) suggests places to record butterflies and moths where
+species models are most uncertain, and a simulation found this improves the models
+even when only 1% of recorders follow it ([Mondain-Monval et al. 2024](https://besjournals.onlinelibrary.wiley.com/doi/full/10.1111/2041-210X.14355)).
+In FrogID (Australia), priority maps and a leaderboard moved recordings into
+high-priority cells ([Callaghan et al. 2023](https://academic.oup.com/bioscience/article/73/4/302/7084951)).
+
+**Valuing one observation.** Callaghan et al. gave each eBird checklist a "marginal
+value" for species trend models and mapped where future value lies
+([Proc R Soc B 2019](https://pmc.ncbi.nlm.nih.gov/articles/PMC6790778)). Isaac and
+Pocock described the varying information content of biological records
+([2015](https://nora.nerc.ac.uk/id/eprint/511158/)). Lange et al. used active
+learning to pick locations that most reduce uncertainty about a species' range,
+assuming a perfect observer ([NeurIPS 2023](https://arxiv.org/abs/2311.02061)).
+
+**Routing tasks by information gain.** In crowdsourcing, Bragg et al. send tasks to
+workers of different skill by expected entropy reduction, name citizen science as a
+use, and prove the objective is submodular with a greedy guarantee
+([HCOMP 2014](https://www.jonathanbragg.com/files/bragg-hcomp14.pdf)), building on
+[Krause & Guestrin 2005](https://arxiv.org/abs/1207.1394).
+
+**Observer skill and absences.** Observer expertise improves species models when used
+as a detection covariate ([Kelling et al. 2015](https://pmc.ncbi.nlm.nih.gov/articles/PMC4599805);
+[Johnston et al. 2018](https://research-portal.st-andrews.ac.uk/en/publications/estimates-of-observer-expertise-improve-species-distributions-fro/)),
+but only in analysis, after the data are collected. Volunteer absences come mainly
+from complete checklists, where every species not reported is inferred absent
+([Kelling et al. 2019](https://pmc.ncbi.nlm.nih.gov/articles/PMC6422830)).
+
+**Tracking use of the data.** GBIF links papers to download DOIs, so use is tracked
+per dataset, not per record, and tracking misses most uses of iNaturalist data
+([Mason et al. 2025](https://pmc.ncbi.nlm.nih.gov/articles/PMC12650526)).
+
+| Prior work | What it does | What it does not do |
 | --- | --- | --- |
-| [Avicaching](https://www.cs.cornell.edu/gomes/pdf/2016_xue_aamas_avicaching.pdf) (Cornell, AAMAS 2016) | Locations with low survey effort, the same reward for everyone | Birds only; scores places, not species; not personalised; no detection or absence modelling; a research pilot, not a maintained app |
-| eBird Targets | Bird species the person has not yet seen nearby | Serves the person's own list, not science's gaps |
-| iNaturalist and Seek | Identifies what you photograph; projects and challenges | Does not tell you where to go to fill a gap |
-| BioBlitz and City Nature Challenge | Time-limited group events | Not personalised; crowds the same sites |
-| Adaptive sampling research (ecology) | Where professional surveyors should sample next | Built for paid survey teams, not for ranking options for each volunteer |
+| Avicaching (AAMAS 2016) | Points for low-effort locations, the same for everyone | Scores places, not species; models preference, not skill; no absence records |
+| DECIDE and Mondain-Monval et al. 2024 | Suggests places to record from model uncertainty | Not per person; detection not part of the ranking |
+| Callaghan et al. 2019, 2023 | Values checklists; priority maps by cell | Same map for everyone; no personal detection |
+| Lange et al. 2023 | Active learning of species ranges | Assumes a perfect observer who always goes |
+| Bragg et al. 2014 | Routes tasks by information gain and worker skill | Assigned tasks that workers always do; labels, not field visits |
+| eBird Targets, Map of Life | Species the person has not yet seen | Serves the person's own list, not science's gaps |
+| SciStarter recommender (AAAI 2021) | Projects matched to interests | Optimises engagement, not data value |
+| GBIF literature tracking | Papers citing download DOIs | Not per record, not shown to volunteers |
 
-The gap: no tool ranks species-level observation targets for each person by their scientific value, using that person's own likelihood of going and of detecting the species.
+The gap: no tool we found ranks **species-level targets for each person** by
+expected information gain about occupancy, using **that person's own chance of going
+and of detecting the species**, asks for targeted "searched, not found" records, and
+shows volunteers where their records were used.
 
 ## How the recommendation engine works
 
@@ -88,18 +131,44 @@ When a person opens the app, the engine takes the quests within their radius, pr
 
 ## What is new
 
-Six contributions, of which the first three are the core research claims.
+Six contributions. Each is worded against the earlier work above; the narrow wording
+is deliberate, because the broad versions are not new.
 
 | # | Contribution | What is new | Why it matters |
 | --- | --- | --- | --- |
-| N1 | **Value-of-information recommender** | Ranks options by expected information gain about where species live, not by clicks or by survey effort alone | Turns a recommender's objective into a scientific one; every recommendation has a measurable knowledge value in bits |
-| N2 | **Personal detectability in the ranking** | Brings imperfect detection, a standard idea in ecological occupancy models, into each person's ranking | Sends each person the gaps they can actually resolve; a beginner and an expert get different quests |
-| N3 | **Absence records by design** | A "searched, not found" outcome is logged with effort, time and place, and it updates the gap model | Volunteer data rarely records absences; occupancy models need them to separate "not there" from "not looked" |
-| N4 | **Multi-person coordination** | A quest's value drops when others already hold it, computed exactly from their likely visits | Spreads volunteers over more gaps instead of herding them to one hotspot |
-| N5 | **Closed impact loop** | Each sighting is traced through iNaturalist and GBIF to dataset downloads and the papers that cite them | Shows volunteers and funders the real scientific use of each contribution |
+| N1 | **Value-of-information recommender** | Ranks species-in-a-square targets by expected information gain about occupancy under imperfect detection. This extends place-level adaptive sampling (DECIDE) and information-gain task routing (Bragg et al.) to personal, species-level field quests; ranking by information gain is not new on its own | Turns a recommender's objective into a scientific one; every recommendation has a measurable knowledge value in bits |
+| N2 | **Personal detectability in the ranking** | Uses the person's own detection and completion probabilities *inside the ranking*, so a skilled person's likely miss counts as stronger evidence of absence. Earlier ecology work used observer skill only in analysis; crowdsourcing work assumes assigned tasks always get done | Sends each person the gaps they can actually resolve; a beginner and an expert get different quests |
+| N3 | **Targeted absence records** | Each quest asks for a result either way, so a miss becomes an effort-logged, single-species non-detection that updates the gap model. Unlike complete checklists, which infer absence for every species not reported | Volunteer data rarely records absences; occupancy models need them to separate "not there" from "not looked" |
+| N4 | **Multi-person coordination** | A quest's value is the exact extra information it adds after the likely visits of others who hold it. That this objective has diminishing returns (it is submodular) follows from Krause & Guestrin and Bragg et al.; it is not a new result | Spreads volunteers over more gaps instead of herding them to one hotspot |
+| N5 | **Closed impact loop** | Shows each volunteer which GBIF downloads included their records and which papers cited those downloads. GBIF tracks use only per dataset. Two limits are stated: tracking misses many papers, and being in a download does not prove a record was used | Shows volunteers and funders the real scientific use of each contribution |
 | N6 | **All species groups, any region, open source** | Species-level quests for plants, insects, fungi and birds anywhere GBIF has data; Apache-2.0 licence | Others can reuse, check and extend the method |
 
 In one line: earlier work asked *"where has nobody looked?"* GapQuest asks *"which observation, by this person, would teach science the most?"*
+
+The core idea that is not in earlier work: **the value of a quest depends on who does
+it.** A skilled observer's miss is worth more bits, and a person unlikely to go is
+worth less. The combination of all six parts in one working app is also new, as far
+as we found.
+
+## Open research questions
+
+The standard proofs assume tasks are assigned, always done, and chosen independently
+of the answer. GapQuest breaks each assumption, which is where new results can come
+from:
+
+1. **Choice from a list.** People pick from a ranked list, so whether they do one
+   quest depends on what else is shown. The list-level objective may lose the
+   diminishing-returns property.
+2. **Re-ranking as results arrive.** Information-gain routing that adapts to answers
+   has no general guarantee (Bragg et al., Theorem 4); [adaptive submodularity](https://arxiv.org/pdf/1003.3967v5.pdf)
+   is the starting point.
+3. **Visits that follow occupancy.** People go where they expect to find a species,
+   which breaks the independence the proofs need.
+4. **Bias the recommender creates.** Data collected where the app sends people are
+   not a random sample, and models that ignore this give biased maps
+   ([Henrys et al. 2024](https://nora.nerc.ac.uk/id/eprint/537821/)). GapQuest logs
+   every list shown, what was chosen and what was found or missed, which is the data
+   needed to correct for its own selection. This is the most promising new problem.
 
 ## How each claim will be proven
 
@@ -127,8 +196,8 @@ Results go into one peer-reviewed paper. Draft title: *Recommending Observations
 
 ## Limits and what is not claimed
 
-- **Not the first to steer volunteers.** Avicaching did that for birders in 2015. The claim is the personalised, species-level, detection-aware objective, plus absence data and coordination.
+- **Not the first to steer volunteers or to rank by information gain.** Avicaching, DECIDE, Callaghan et al. and Bragg et al. came first (see above). The claim is the personal, species-level, detection-aware ranking and the combination.
 - **Status today.** The gap model, the baseline ranker, the information-gain scoring and the New Jersey data pipeline are built and tested. Coordination in the live app and the pilot experiments are built and switched off until the pilot. The per-person detectability and completion models and the pilot itself are planned. Until they run, the claims in "What is new" are design claims, not results.
-- **Prior-art check.** A full literature search should be done before the paper is submitted, covering active learning for species distribution models and citizen-science incentive design.
+- **Prior-art check.** Done in December 2026 (about 80 searches). Still to check by hand before submission: the Biome app (Japan), reported to offer species- or place-specific quests; the full text of Mondain-Monval et al. 2024 and any DECIDE field results; how far Bragg et al. 2014 already covers coordination; whether the GBIF API can list the downloads containing a given record (N5 depends on it); and apps not yet searched (iRecord, NBN Atlas, Observation.org, ALA, Natusfera).
 - **Model assumptions.** Visits are treated as independent, and detection is estimated per person and species group, not per individual species.
 - **Audience size.** The users are a passionate niche (iNaturalist and eBird users, schools, nature groups). The case for significance rests on scientific use of the data, not on millions of downloads.
