@@ -20,8 +20,10 @@ for you.
 
 ## How it works
 
-1. **Nightly job** pulls recent records for a region from GBIF (which includes
-   iNaturalist and eBird) and snaps them to a ~1 km grid.
+1. **Nightly job** takes every record of the last 10 years for a region from a
+   monthly GBIF download (which includes iNaturalist and eBird, cited by its DOI),
+   adds the newest weeks from GBIF's search API, and snaps them to a ~1 km grid
+   (without a monthly download: the search API alone, up to 10,000 records a year).
 2. **Gap model** estimates, for each species and cell, the probability that the
    species is there but still unrecorded, using neighbouring cells and survey effort.
    See [docs/gap-scoring.md](docs/gap-scoring.md).
@@ -116,6 +118,14 @@ All records for every region, with no cap per year, from GBIF's monthly snapshot
 ```bash
 uv sync --all-packages --extra snapshot
 uv run gapquest-jobs snapshot --regions us-nj,us-ma,us-md
+```
+
+In production the records come from a monthly GBIF download, with a DOI for each
+(needs a free GBIF account; [details](docs/data-sources.md#gbif-monthly-download-production)):
+
+```bash
+GBIF_USER=... GBIF_PWD=... uv run gapquest-jobs gbif-download --regions us-nj
+uv run gapquest-jobs refresh --region us-nj --monthly data/gbif-download
 ```
 
 Every refresh runs a promotion gate first: the learned model is used only if it

@@ -27,6 +27,15 @@ from .regions import Region
 
 BOX_MARGIN_DEG = 0.05  # records on the state line can sit just outside the box
 COUNT_TOLERANCE = 0.5  # records may change by at most ±50% from the last run
+# Start of the `source` credit when records come from a monthly GBIF download
+# (gbif_download.py). Counts are compared only between runs of the same kind:
+# a download has every record, the search API at most 10,000 a year.
+DOWNLOAD_SOURCE = "GBIF occurrence download"
+
+
+def source_kind(source: str | None) -> str:
+    """ "download" (monthly GBIF download) or "search" (search API or a file)."""
+    return "download" if (source or "").startswith(DOWNLOAD_SOURCE) else "search"
 
 
 class DataCheckError(RuntimeError):
@@ -92,27 +101,35 @@ def _validate(schema, frame: pl.DataFrame) -> None:
         raise DataCheckError(f"{schema.name} failed its checks:\n{e}") from None
 
 
-def previous_record_count(out_dir: Path) -> int | None:
-    """`records_used` of the last snapshot written to `out_dir`, if any."""
+def previous_record_count(out_dir: Path, kind: str | None = None) -> int | None:
+    """`records_used` of the last snapshot written to `out_dir`, if any. With
+    `kind`, None when the last run's records came from another kind of source."""
     path = Path(out_dir) / "quests.json"
     if not path.exists():
         return None
     try:
-        return int(json.loads(path.read_text())["records_used"])
+        payload = json.loads(path.read_text())
+        if kind is not None and source_kind(payload.get("source")) != kind:
+            return None
+        return int(payload["records_used"])
     except (ValueError, KeyError, TypeError):
         return None
 
 
-def previous_record_count_db(url: str, region: str) -> int | None:
-    """`records_used` of the region's last run loaded into Supabase, if any."""
+def previous_record_count_db(url: str, region: str, kind: str | None = None) -> int | None:
+    """`records_used` of the region's last run loaded into Supabase, if any (see
+    `previous_record_count` for `kind`)."""
     import psycopg
 
     with psycopg.connect(url, prepare_threshold=None) as db:
         row = db.execute(
-            "select records_used from public.runs where region = %s order by id desc limit 1",
+            "select records_used, source from public.runs where region = %s "
+            "order by id desc limit 1",
             (region,),
         ).fetchone()
-    return None if row is None else int(row[0])
+    if row is None or (kind is not None and source_kind(row[1]) != kind):
+        return None
+    return int(row[0])
 
 
 def check_records(

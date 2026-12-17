@@ -144,16 +144,42 @@ def nightly_ranker(records: pl.DataFrame, region, label_year: int, out_dir: Path
 def refresh(args: argparse.Namespace) -> None:
     region = get_region(args.region)
     out_dir = Path(args.out) / region.slug
-    previous = previous_record_count(out_dir)
+    monthly = None
+    if args.monthly and not args.records:
+        from .gbif_download import load_monthly
+
+        monthly = load_monthly(Path(args.monthly) / region.slug)
+        if monthly is None:
+            log.warning("no recent monthly GBIF download: using the search API only")
+    kind = "download" if monthly else "search"
+    previous = previous_record_count(out_dir, kind)
     if previous is None and os.environ.get("DATABASE_URL") and not args.skip_checks:
         # CI starts from a clean checkout: compare with the last run in Supabase.
-        previous = previous_record_count_db(os.environ["DATABASE_URL"], region.slug)
+        previous = previous_record_count_db(os.environ["DATABASE_URL"], region.slug, kind)
     path: Path | None
     first_year = last_year = None
     if args.records:
         path = Path(args.records)
         records = pl.read_parquet(path)
         source = args.source or f"file:{path.name}"
+    elif monthly:
+        from .gbif_download import combine, source_text, top_up, top_up_since
+
+        monthly_records, info = monthly
+        last_year = date.today().year
+        first_year = last_year - args.years + 1
+        since = top_up_since(info)
+        fresh = top_up(region, since)
+        records = combine(monthly_records, fresh, first_year, last_year)
+        log.info(
+            "monthly download %s: %d records, plus %d from the search API since %s",
+            info["key"],
+            monthly_records.height,
+            fresh.height,
+            since,
+        )
+        download = "monthly"
+        source = source_text(info, since)
     else:
         earlier = out_dir / "records.parquet"
         previous_records = None
@@ -187,6 +213,8 @@ def refresh(args: argparse.Namespace) -> None:
     tags = _data_tags(region, path, records)
     if not args.records:
         tags["download"] = download
+    if monthly:
+        tags["gbif_download_doi"] = str(monthly[1].get("doi"))
     with (
         t.run(f"gapquest/{region.slug}/refresh", "refresh", tags),
         t.span("refresh", {"region": region.slug, "records": records.height}) as root,
@@ -397,6 +425,18 @@ def run_snapshot(args: argparse.Namespace) -> None:
     regions = [get_region(s) for s in args.regions.split(",")]
     summary = download_regions(regions, args.years, Path(args.out), args.date, args.threads)
     print(json.dumps(summary, indent=2))
+
+
+def run_gbif_download(args: argparse.Namespace) -> None:
+    from .gbif_download import download_regions
+
+    regions = [get_region(s) for s in args.regions.split(",")]
+    keys = dict(k.split("=", 1) for k in args.key)
+    summary = download_regions(regions, args.years, Path(args.out), keys)
+    print(json.dumps(summary, indent=2))
+    failed = [slug for slug, info in summary.items() if "error" in info]
+    if failed:
+        raise SystemExit(f"GBIF download failed for: {', '.join(failed)}")
 
 
 def run_habitat(args: argparse.Namespace) -> None:
@@ -620,6 +660,12 @@ def main(argv: list[str] | None = None) -> None:
         help="keep older years from <out>/<region>/records.parquet and download only the "
         "two newest years (and any year it lacks) from GBIF",
     )
+    r.add_argument(
+        "--monthly",
+        help="folder with <region>/records.parquet and download.json from gbif-download: "
+        "use those records plus the newest weeks from the search API (falls back to the "
+        "search API alone when missing or older than two months)",
+    )
     r.add_argument("--no-names", action="store_true", help="skip common-name lookup")
     r.add_argument("--names", action="store_true", help="look up common names even with --records")
     r.add_argument(
@@ -718,6 +764,23 @@ def main(argv: list[str] | None = None) -> None:
     sn.add_argument("--threads", type=int, help="DuckDB threads (default: all cores)")
     sn.add_argument("--out", default="data/processed")
     sn.set_defaults(func=run_snapshot)
+    gd = sub.add_parser(
+        "gbif-download",
+        parents=[common],
+        help="request GBIF occurrence downloads (with DOIs) for regions and convert them "
+        "to records (needs GBIF_USER and GBIF_PWD)",
+    )
+    gd.add_argument("--regions", default=",".join(REGIONS), help="comma-separated slugs")
+    gd.add_argument("--years", type=int, default=10)
+    gd.add_argument(
+        "--key",
+        action="append",
+        default=[],
+        metavar="REGION=KEY",
+        help="reuse a download already requested (repeatable), e.g. us-nj=0001234-261214...",
+    )
+    gd.add_argument("--out", default="data/gbif-download")
+    gd.set_defaults(func=run_gbif_download)
     hb = sub.add_parser(
         "habitat",
         parents=[common],

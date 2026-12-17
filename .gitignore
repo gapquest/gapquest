@@ -8,6 +8,7 @@ __pycache__/
 
 # Data produced by jobs (the committed snapshot lives in data/sample/)
 data/processed/
+data/gbif-download/
 # Search reports from local runs of the API (contain install ids)
 data/reports/
 data/cache/
