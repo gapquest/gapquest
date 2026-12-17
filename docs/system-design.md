@@ -231,6 +231,9 @@ flowchart TB
   2021 to 2026 and counts in how many years each claim held. It runs per region;
   New Jersey and Massachusetts are compared claim by claim in
   [gap-scoring.md](gap-scoring.md#second-region-massachusetts-20212026).
+* `gapquest-jobs spatial-cv` tests the learned model on 5–25 km blocks of the map it
+  never trained on, with intervals that resample whole blocks
+  ([results](gap-scoring.md#spatial-block-cross-validation-20242026)).
 * Three regions are live: New Jersey, Massachusetts and Maryland. The nightly
   workflow refreshes each one (a matrix job), and the API loads every
   `<region>/quests.json` in its data folder and answers from the region whose box

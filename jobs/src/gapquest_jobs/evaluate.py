@@ -141,14 +141,23 @@ def precision_at_k(scores: pl.Series, labels: pl.Series, k: int) -> float:
     return float(df.head(k)["y"].sum()) / k if k else float("nan")
 
 
-def paired_bootstrap(pairs: pl.DataFrame, a: str, b: str, n: int = 200, seed: int = 7) -> dict:
+def paired_bootstrap(
+    pairs: pl.DataFrame,
+    a: str,
+    b: str,
+    n: int = 200,
+    seed: int = 7,
+    unit: tuple[str, ...] = ("cx", "cy"),
+) -> dict:
     """AUC(a) - AUC(b) with a 95% interval, resampling whole cells with replacement
-    (pairs in one cell are not independent)."""
-    cells = pairs.select("cx", "cy").unique().sort("cx", "cy")
+    (pairs in one cell are not independent). `unit` can name larger blocks instead
+    (spatial_cv.py), because neighbouring cells are not independent either."""
+    unit = list(unit)
+    cells = pairs.select(unit).unique().sort(unit)
     diffs = []
     for i in range(n):
         sample = cells.sample(n=cells.height, with_replacement=True, seed=seed + i)
-        boot = sample.join(pairs, on=["cx", "cy"], how="inner")
+        boot = sample.join(pairs, on=unit, how="inner")
         diffs.append(roc_auc(boot[a], boot["label"]) - roc_auc(boot[b], boot["label"]))
     d = pl.Series(diffs).drop_nans().sort()
     return {

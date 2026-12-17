@@ -34,6 +34,7 @@ from .ranker import build_queries, format_ranker_test, ranker_test, train_ranker
 from .regions import get_region
 from .reports import DEFAULT_DB as REPORTS_DB
 from .reports import export_darwin_core, load_reports, targeted_detectability
+from .spatial_cv import BLOCK_KM, FOLDS, format_spatial, spatial_report
 from .tracking import Tracker, file_fingerprint
 from .validate import (
     check_quests,
@@ -66,7 +67,7 @@ def _data_tags(region, path: Path | None, records: pl.DataFrame) -> dict[str, st
     return tags
 
 
-def _write(report: dict, out: str | None) -> None:
+def _write(report: dict | list, out: str | None) -> None:
     if out:
         path = Path(out)
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -389,6 +390,43 @@ def run_ranker(args: argparse.Namespace) -> None:
     _write(test.to_dict(), args.out)
 
 
+def run_spatial_cv(args: argparse.Namespace) -> None:
+    region = get_region(args.region)
+    records, path = _records(args, region)
+    years = (
+        [int(y) for y in args.holdout_years.split(",")]
+        if args.holdout_years
+        else [int(records["year"].max())]
+    )
+    block_kms = tuple(float(b) for b in args.block_km.split(","))
+    t = args.tracker
+    reports = []
+    for year in years:
+        with t.run(
+            f"gapquest/{region.slug}/spatial-cv",
+            f"spatial-cv-{year}",
+            _data_tags(region, path, records),
+        ):
+            report = {
+                "region": region.slug,
+                **spatial_report(
+                    records,
+                    region.center[0],
+                    EvalConfig(holdout_year=year, bootstrap=args.bootstrap),
+                    block_kms,
+                    args.folds,
+                ),
+            }
+            t.params({"holdout_year": year, "folds": args.folds, "block_km": args.block_km})
+            for size in report["block_sizes"]:
+                tag = f"block_{size['block_km']:g}km"
+                t.metrics({row["scorer"]: row["auc"] for row in size["scores"]}, f"auc_{tag}")
+            t.report(report, "report.json")
+        print(format_spatial(report))
+        reports.append(report)
+    _write(reports if len(reports) > 1 else reports[0], args.out)
+
+
 def run_calibration(args: argparse.Namespace) -> None:
     region = get_region(args.region)
     records, path = _records(args, region)
@@ -644,6 +682,27 @@ def main(argv: list[str] | None = None) -> None:
     k.add_argument("--test-year", type=int, help="year to test on (default: latest year)")
     k.add_argument("--out", help="write the report as JSON here")
     k.set_defaults(func=run_calibration)
+    sp = sub.add_parser(
+        "spatial-cv",
+        parents=[common],
+        help="spatial block cross-validation of the learned gap model",
+    )
+    sp.add_argument("--region", default="us-nj")
+    sp.add_argument(
+        "--records", help="records parquet (default: data/sample/<region>/records.parquet)"
+    )
+    sp.add_argument(
+        "--holdout-years", help="comma-separated years to test on (default: latest year)"
+    )
+    sp.add_argument(
+        "--block-km",
+        default=",".join(f"{b:g}" for b in BLOCK_KM),
+        help="comma-separated block sizes in km; 1 = random cross-validation",
+    )
+    sp.add_argument("--folds", type=int, default=FOLDS)
+    sp.add_argument("--bootstrap", type=int, default=200, help="bootstrap resamples")
+    sp.add_argument("--out", help="write the report as JSON here")
+    sp.set_defaults(func=run_spatial_cv)
     x = sub.add_parser(
         "export-reports",
         parents=[common],

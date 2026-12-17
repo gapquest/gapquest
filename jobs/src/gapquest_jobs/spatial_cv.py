@@ -1,0 +1,188 @@
+"""Spatial block cross-validation of the learned gap model.
+
+The hold-out test (evaluate.py) trains on one year and tests on the next, in the
+same places. Ecologists also ask a second question: does the model work in places
+it has never seen? Nearby cells are alike (spatial autocorrelation), so a model
+tested next to where it was trained can look better than it is, and confidence
+intervals that treat 1 km cells as independent are too narrow.
+
+Two checks answer this:
+
+* **Blocked cross-validation.** The map is cut into square blocks (5, 10 or 25 km).
+  Blocks are dealt at random into `folds` groups. For each group, the model is
+  trained only on pairs in the other blocks and predicts pairs in this group's
+  blocks. The pooled predictions (`learned_gbm_blocked`) never come from a model
+  that saw labels from the same block. The features of a pair still use earlier
+  records from anywhere, as they would for a real quest; only the training labels
+  are held apart.
+  A 1 km "block" is a single cell, which makes this ordinary random
+  cross-validation: the control that shows how much of any drop comes from
+  training on 4/5 of the data rather than from unseen places.
+* **Block bootstrap.** Comparisons resample whole blocks instead of single cells,
+  so the 95% intervals allow for neighbouring cells being alike.
+
+The model has no coordinates among its inputs, so a small gap between the blocked
+and the 1 km (random) AUC is expected; a large one would mean the model learned
+something local that does not transfer.
+"""
+
+from __future__ import annotations
+
+import polars as pl
+
+from . import learned
+from .evaluate import EvalConfig, average_precision, build_pairs, paired_bootstrap, roc_auc
+
+BLOCK_KM = (1.0, 5.0, 10.0, 25.0)  # 1 km = random cross-validation (control)
+FOLDS = 5
+SCORERS = (
+    "learned_gbm",
+    "learned_gbm_blocked",
+    "learned_logistic",
+    "learned_logistic_blocked",
+    "gap_model",
+    "neighbours_only",
+    "common_species",
+)
+
+
+def add_blocks(pairs: pl.DataFrame, block_km: float, cell_km: float) -> pl.DataFrame:
+    """Add block indices `bx`, `by`: which `block_km` square each cell falls in."""
+    size = max(1, round(block_km / cell_km))
+    return pairs.with_columns(
+        (pl.col("cx") // size).alias("bx"),
+        (pl.col("cy") // size).alias("by"),
+    )
+
+
+def fold_map(*frames: pl.DataFrame, folds: int, seed: int) -> pl.DataFrame:
+    """Deal every block seen in `frames` at random into `folds` groups. One map is
+    shared by training and test pairs, so a block is in the same fold in both."""
+    return (
+        pl.concat([f.select("bx", "by") for f in frames])
+        .unique()
+        .sort("bx", "by")
+        .with_columns(pl.int_range(pl.len()).shuffle(seed=seed).alias("order"))
+        .with_columns((pl.col("order") % folds).alias("fold"))
+        .drop("order")
+    )
+
+
+def blocked_predictions(
+    train_pairs: pl.DataFrame, test_pairs: pl.DataFrame, folds: int, seed: int
+) -> pl.DataFrame:
+    """Test pairs with `learned_gbm_blocked` and `learned_logistic_blocked`: each
+    predicted by a model trained without labels from its own fold's blocks."""
+    out = []
+    for f in range(folds):
+        test = test_pairs.filter(pl.col("fold") == f)
+        if test.is_empty():
+            continue
+        models = learned.fit(train_pairs.filter(pl.col("fold") != f), seed)
+        out.append(
+            models.predict(test.drop("learned_gbm", "learned_logistic", strict=False)).rename(
+                {
+                    "learned_gbm": "learned_gbm_blocked",
+                    "learned_logistic": "learned_logistic_blocked",
+                }
+            )
+        )
+    blocked = pl.concat(out).select(
+        "species_key", "cx", "cy", "learned_gbm_blocked", "learned_logistic_blocked"
+    )
+    return test_pairs.join(blocked, on=["species_key", "cx", "cy"], how="left")
+
+
+def _compare(df: pl.DataFrame, a: str, b: str, by_block: bool, cfg: EvalConfig) -> dict:
+    unit = ("bx", "by") if by_block else ("cx", "cy")
+    return {
+        "resample": "block" if by_block else "cell",
+        **paired_bootstrap(df, a, b, cfg.bootstrap, cfg.seed, unit=unit),
+    }
+
+
+def _scores(df: pl.DataFrame) -> list[dict]:
+    return [
+        {
+            "scorer": s,
+            "auc": roc_auc(df[s], df["label"]),
+            "average_precision": average_precision(df[s], df["label"]),
+        }
+        for s in SCORERS
+    ]
+
+
+def spatial_report(
+    records: pl.DataFrame,
+    lat0: float,
+    cfg: EvalConfig,
+    block_kms: tuple[float, ...] = BLOCK_KM,
+    folds: int = FOLDS,
+) -> dict:
+    """Blocked cross-validation and block-bootstrap comparisons for one hold-out
+    year, at each block size. Training labels come from the year before, as in
+    the standard hold-out test."""
+    cell_km = cfg.params.cell_km
+    pairs, _, _ = build_pairs(records, lat0, cfg.holdout_year, cfg)
+    train_pairs, _, _ = build_pairs(records, lat0, cfg.holdout_year - 1, cfg)
+    train_pairs = train_pairs.filter(pl.col("holdout_effort") >= cfg.min_holdout_effort)
+    pairs = learned.fit(train_pairs, cfg.seed).predict(pairs)
+
+    sizes = []
+    for block_km in block_kms:
+        test = add_blocks(pairs, block_km, cell_km)
+        train = add_blocks(train_pairs, block_km, cell_km)
+        folds_of = fold_map(test, train, folds=folds, seed=cfg.seed)
+        test = test.join(folds_of, on=["bx", "by"], how="left")
+        train = train.join(folds_of, on=["bx", "by"], how="left")
+        test = blocked_predictions(train, test, folds, cfg.seed)
+        revisited = test.filter(pl.col("holdout_effort") >= cfg.min_holdout_effort)
+
+        sizes.append(
+            {
+                "block_km": block_km,
+                "blocks": revisited.select("bx", "by").unique().height,
+                "scores": _scores(revisited),
+                "comparisons": [
+                    _compare(revisited, a, b, by_block, cfg)
+                    for a, b in (
+                        ("learned_gbm_blocked", "common_species"),
+                        ("learned_gbm_blocked", "gap_model"),
+                        ("learned_gbm", "learned_gbm_blocked"),
+                    )
+                    for by_block in (False, True)
+                ],
+            }
+        )
+
+    revisited = pairs.filter(pl.col("holdout_effort") >= cfg.min_holdout_effort)
+    return {
+        "holdout_year": cfg.holdout_year,
+        "folds": folds,
+        "min_holdout_effort": cfg.min_holdout_effort,
+        "seed": cfg.seed,
+        "pairs": revisited.height,
+        "cells": revisited.select("cx", "cy").unique().height,
+        "new_records": int(revisited["label"].sum()),
+        "block_sizes": sizes,
+    }
+
+
+def format_spatial(report: dict) -> str:
+    lines = [
+        f"Spatial block CV, hold-out {report['holdout_year']}: {report['pairs']} pairs in "
+        f"{report['cells']} revisited cells, {report['new_records']} new records, "
+        f"{report['folds']} folds",
+    ]
+    for size in report["block_sizes"]:
+        lines.append(f"\n{size['block_km']:g} km blocks ({size['blocks']} blocks)")
+        lines.append(f"  {'scorer':<26}{'AUC':>7}{'AP':>8}")
+        for row in size["scores"]:
+            lines.append(f"  {row['scorer']:<26}{row['auc']:>7.3f}{row['average_precision']:>8.3f}")
+        for c in size["comparisons"]:
+            lo, hi = c["ci95"]
+            lines.append(
+                f"  {c['a']} - {c['b']} ({c['resample']}): {c['auc_difference']:+.3f} "
+                f"[{lo:+.3f}, {hi:+.3f}]"
+            )
+    return "\n".join(lines)

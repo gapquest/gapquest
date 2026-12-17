@@ -136,7 +136,9 @@ did not change.
   and the boosted trees beat the strongest baseline (species commonness) by a margin
   whose 95% interval excludes zero. The backtest below shows this edge over
   commonness needs about 7 years of history; the edge over the gap model holds in
-  every year.
+  every year. *Later check:* with intervals over 10 km blocks instead of cells, the
+  edge over commonness is not significant in New Jersey
+  ([spatial block cross-validation](#spatial-block-cross-validation-20242026)).
 * **The hand-built gap model's top picks are good, its full ranking is not.** Its top
   100 are right 21% of the time, 10× random and better than least-surveyed cells
   (15%), the rule behind effort-only incentive schemes. Over the whole ranking its
@@ -626,6 +628,62 @@ Three years up (7–18%), three slightly down (1–2%): a more even mix costs no
 measurable. The weighted ranker barely moves. Full rows:
 [results/quest-mix-us-md-us-nj-2024-2026.json](results/quest-mix-us-md-us-nj-2024-2026.json).
 Earlier sections report mixes from before this change.
+
+## Spatial block cross-validation (2024–2026)
+
+Every test above trains on one year and tests on the next, **in the same places**.
+Ecologists also ask: does the model work in places it has never seen? Nearby cells
+are alike, so a model tested next to where it learned can look better than it is,
+and intervals that treat 1 km cells as independent are too narrow.
+
+**Method** ([`spatial_cv.py`](../jobs/src/gapquest_jobs/spatial_cv.py),
+`gapquest-jobs spatial-cv`):
+
+* The map is cut into square blocks of 5, 10 or 25 km, dealt at random into 5 folds.
+  For each fold, the model is trained only on labels from the other folds' blocks and
+  predicts this fold's blocks. 1 km blocks (single cells) give ordinary random
+  cross-validation, the control for the smaller training set.
+* Comparisons resample **whole blocks** (block bootstrap, 200 resamples), so the 95%
+  intervals allow for neighbouring cells being alike.
+* Three regions, hidden years 2024–2026. Results:
+  [spatial-cv-us-ma-us-md-us-nj-2024-2026.json](results/spatial-cv-us-ma-us-md-us-nj-2024-2026.json).
+
+**10 km blocks** (AUC on revisited cells; "blocked" = never trained on the block):
+
+| Region, year | Learned (standard) | Learned (blocked) | Logistic (blocked) | Commonness | Gap model | Blocked − commonness, 95% interval over blocks |
+| --- | --- | --- | --- | --- | --- | --- |
+| New Jersey 2024 | 0.735 | 0.714 | 0.740 | 0.722 | 0.618 | −0.008 (−0.026 to +0.015) |
+| New Jersey 2025 | 0.750 | 0.728 | 0.744 | 0.720 | 0.578 | +0.009 (−0.011 to +0.036) |
+| New Jersey 2026 | 0.779 | 0.761 | 0.771 | 0.753 | 0.616 | +0.008 (−0.015 to +0.034) |
+| Massachusetts 2024 | 0.748 | 0.739 | 0.745 | 0.714 | 0.604 | +0.025 (−0.002 to +0.052) |
+| Massachusetts 2025 | 0.788 | 0.778 | 0.777 | 0.756 | 0.634 | **+0.022 (+0.003 to +0.043)** |
+| Massachusetts 2026 | 0.771 | 0.770 | 0.743 | 0.729 | 0.598 | **+0.041 (+0.015 to +0.060)** |
+| Maryland 2024 | 0.797 | 0.788 | 0.780 | 0.765 | 0.608 | **+0.022 (+0.008 to +0.033)** |
+| Maryland 2025 | 0.820 | 0.815 | 0.803 | 0.787 | 0.618 | **+0.028 (+0.019 to +0.042)** |
+| Maryland 2026 | 0.802 | 0.799 | 0.810 | 0.800 | 0.615 | −0.001 (−0.011 to +0.011) |
+
+**What it shows**
+
+* **The model carries over to unseen places.** Trained without a block's labels, it
+  loses 0.00–0.02 AUC (largest in New Jersey, about 0.02). The model has no
+  coordinates among its inputs, so it learns general patterns, not local ones.
+* **It beats the hand-built gap model everywhere.** In all 9 region-years, at every
+  block size, the 95% interval over blocks starts at +0.06 AUC or more. The promotion
+  gate, which asks exactly this, stands.
+* **Its edge over species commonness is small and not always real.** Treating nearby
+  cells as dependent, the blocked model beats commonness in 4 of 9 region-years at
+  10 km (none in New Jersey). With 1 km cells as the unit, the earlier tests reported
+  New Jersey 2024–2026 as wins; those intervals were too narrow. The honest summary:
+  the learned model is about as good as "most common species first", sometimes
+  slightly better.
+* **Logistic regression is as good as the boosted trees** under blocking (within
+  0.03 either way), which supports serving the simpler model if it ever matters.
+
+**Why this matters.** A model that mostly learns "common species get recorded" is a
+good recommender input but a weak scientific model of where species live. Its inputs
+are all records, so it cannot know about habitat. Next step: habitat covariates
+(land cover, elevation, climate) and a presence-background baseline (MaxEnt) that
+uses them, tested with the same blocks.
 
 ## Further evaluation
 
