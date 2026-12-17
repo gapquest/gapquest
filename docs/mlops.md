@@ -34,9 +34,9 @@ commit and the records' fingerprint.
 
 In [`.github/workflows/data-refresh.yml`](../.github/workflows/data-refresh.yml):
 
-1. `mlflow-init` creates or upgrades MLflow's tables once, before the region jobs
-   run in parallel.
-2. Each region's `refresh` runs with `--track`.
+1. `mlflow-init` creates or upgrades MLflow's tables once, before the region jobs.
+2. Each region's `refresh` runs with `--track`. Regions run one after another,
+   because GBIF refuses many more requests when several download at once.
 3. `mlflow-prune` deletes model files that are no longer kept.
 
 Tracking is on only when the two storage key secrets are set. If MLflow is not

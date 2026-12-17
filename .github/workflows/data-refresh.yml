@@ -78,6 +78,9 @@ jobs:
       AWS_SECRET_ACCESS_KEY: ${{ secrets.MLFLOW_S3_SECRET_ACCESS_KEY }}
     strategy:
       fail-fast: false
+      # One region at a time: GBIF limits requests per caller, and three
+      # regions at once made it refuse so often that a page ran out of retries.
+      max-parallel: 1
       matrix:
         region: ${{ fromJSON(inputs.region && format('["{0}"]', inputs.region) || '["us-nj", "us-ma", "us-md"]') }}
     steps:

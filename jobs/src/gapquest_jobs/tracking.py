@@ -160,6 +160,21 @@ class Tracker:
             self._mlflow.create_experiment(name, artifact_location=location)
         self._mlflow.set_experiment(name)
 
+    @contextmanager
+    def span(
+        self, name: str, inputs: Mapping[str, Any] | None = None, span_type: str = "CHAIN"
+    ) -> Iterator[Any]:
+        """Time one step of the job as an MLflow trace span (nested spans make a
+        tree). Pass small summaries as inputs and outputs, not whole DataFrames.
+        Yields the span, or None when tracking is off."""
+        if not self.enabled:
+            yield None
+            return
+        with self._mlflow.start_span(name=name, span_type=span_type) as s:
+            if inputs:
+                s.set_inputs(dict(inputs))
+            yield s
+
     def params(self, params: Mapping[str, Any], prefix: str = "") -> None:
         if self.enabled:
             flat = flatten(params, prefix)

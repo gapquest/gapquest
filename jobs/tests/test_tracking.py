@@ -71,6 +71,19 @@ def test_tracked_refresh_gates_and_registers(tmp_path, monkeypatch):
         mv = client.get_model_version_by_alias("gapquest-p-find-us-nj", "champion")
         assert mv.version == model["registry_version"]
 
+    mlflow.flush_trace_async_logging()
+    (trace,) = mlflow.search_traces(
+        locations=[exp.experiment_id], return_type="list", include_spans=True
+    )
+    spans = {s.name for s in trace.data.spans}
+    assert {"refresh", "score_gaps", "train_p_find", "build_quests"} <= spans
+    assert trace.info.request_metadata.get("mlflow.sourceRun") == run.info.run_id
+
+
+def test_disabled_tracker_span_is_none():
+    with Tracker(enabled=False).span("x", {"a": 1}) as s:
+        assert s is None
+
 
 def test_passing_gate_registers_a_loadable_champion(tmp_path, monkeypatch):
     mlflow = pytest.importorskip("mlflow")
