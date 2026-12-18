@@ -391,5 +391,7 @@ prepare them (a pull request, a written plan), but only the owner does them:
 * Review the grouped Dependabot pull requests; CI must pass. Expo and React Native
   are not updated by Dependabot: they move together with the Expo SDK, by hand with
   `npx expo install --fix` (see [apps/mobile/AGENTS.md](../apps/mobile/AGENTS.md)).
+  Nor are major versions of any app package (TypeScript 7 and ESLint 10 broke
+  `expo lint`): upgrade those by hand, with the Expo SDK.
 * After the 2nd of each month: check that the monthly download passed and that its
   DOI shows in the job summary.
