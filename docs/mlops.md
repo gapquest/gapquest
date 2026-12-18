@@ -136,3 +136,34 @@ Without these settings, `--track` writes to a local `mlflow.db` and `mlruns/`, a
 before. To test the production setup on your computer, start local Supabase
 (`supabase start`): it has the same Storage S3 API, and `supabase status` shows its
 S3 keys.
+
+## Load test
+
+`loadtest/` measures how many `/v1/quests` requests one API process serves
+(results and limits: [system-design.md](system-design.md#9-serving-under-load-scaling)).
+**Run it against a local API only**, never against getgapquest.com or Fly: the
+scripts refuse any host or database that is not this computer.
+
+```bash
+supabase start            # local database (only the database is needed)
+uv run python loadtest/seed_local_db.py postgresql://postgres:postgres@127.0.0.1:54322/postgres
+
+# Optional: 5 ms each way between the API and the database, like a real network.
+uv run python loadtest/latency_proxy.py 54390 54322 5 &
+
+# The API as in production, limited like Fly's shared-cpu-1x: 1 CPU, 512 MB.
+docker build -f loadtest/Dockerfile -t gapquest-api-loadtest .
+docker run --rm --cpus=1 --memory=512m -p 127.0.0.1:8090:8080 \
+  -e DATABASE_URL=postgresql://postgres:postgres@host.docker.internal:54390/postgres \
+  gapquest-api-loadtest    # add -e GAPQUEST_QUEST_CACHE_SECONDS=0 for "before"
+
+uv run --group loadtest python loadtest/run.py --host http://127.0.0.1:8090 \
+  --users 1 10 25 50 --seconds 20
+```
+
+`run.py` prints requests per second and p50/p95/p99 latency for each number of
+requests in flight. Use port 54322 in `DATABASE_URL` to skip the added delay.
+`loadtest/cache_memory.py` prints how much memory the quest cache takes. Without
+Docker, `uv run uvicorn gapquest_api.main:app --port 8090 --no-access-log` also
+works, but it is not limited to one CPU. The seed script adds a made-up third region
+(`us-md`, New Jersey's quests moved into Maryland's box) to the local database only.

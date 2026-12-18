@@ -354,3 +354,92 @@ citing papers) is the measurable proof that the project is used by science.
 | Month 4 | Impact profile, citation tracker | Habitat covariates, detectability + completion models | Weekly training, promotion gate |
 | Month 5 | Store releases (EAS), pilot partner | Value-of-information ranking live, coordination, bandit, embeddings | Interleaving test, Evidently, Sentry, PostHog |
 | Month 6 | More regions | LambdaRank tuned on information gain | Drift-triggered retraining; results written up for the paper |
+
+---
+
+## 9. Serving under load (scaling)
+
+**What runs.** One Fly.io machine (shared-cpu-1x, 512 MB) runs one uvicorn process.
+The API's endpoints are plain functions, so each request gets one of about 40 worker
+threads. Postgres is reached through a pool of 5 connections
+(`GAPQUEST_DB_POOL_SIZE`).
+
+**The quest cache.** Quests change once a night, but each `/v1/quests` request used
+to make two database round trips for them (the region list, then a PostGIS search).
+With only 5 connections, those round trips set the limit. Now the API keeps each
+region's current snapshot (its quests and learned ranker) in memory
+(`CachedQuestStore` in `services/api/src/gapquest_api/store.py`):
+
+- At most every 5 minutes (`GAPQUEST_QUEST_CACHE_SECONDS`, default 300), one request
+  checks a small marker: each region's `current_run`, which the nightly
+  `gapquest-jobs load` moves. If it changed, only that region is read again, and
+  the new copy replaces the old one in a single step. Other requests keep being
+  served from the old copy while the check runs.
+- If the check fails (database down, or a load happening at that moment), the old
+  copy keeps serving and the check is tried again after 30 seconds.
+- `near()` filters the quests in memory (a box around the person; the ranker then
+  applies the exact radius, as with the JSON snapshots).
+- Memory is bounded: one copy per region, about **1 KB per quest**. Three regions of
+  3,000 quests take **8.6 MB** (measured with `loadtest/cache_memory.py`). A region
+  with more than 50,000 quests is not copied; it is served from PostGIS as before.
+- Per-person data stays live: "found it" and "not found" reports, events and quest
+  holders (coordination) are read from the database on every request, so a find
+  still removes its quest at once.
+- `GAPQUEST_QUEST_CACHE_SECONDS=0` turns the cache off (every request queries
+  PostGIS, the old behaviour).
+
+**What one machine handles.** Measured on a laptop, with the API in Docker limited
+to 1 CPU and 512 MB, three regions of 3,000 quests, and 5 ms added each way between
+the API and the database (closer to production than a local database). Each level
+ran for 20 seconds with no pause between requests. Full numbers:
+[results/api-loadtest-2026-12-18.json](results/api-loadtest-2026-12-18.json).
+
+| Requests in flight | Before: req/s | Before: p50 / p95 ms | After: req/s | After: p50 / p95 ms |
+|---:|---:|---:|---:|---:|
+| 1 | 19 | 53 / 66 | 39 | 28 / 39 |
+| 10 | 104 | 98 / 120 | 350 | 30 / 48 |
+| 25 | 107 | 240 / 290 | 357 | 81 / 110 |
+| 50 | 109 | 470 / 550 | 332 | 170 / 210 |
+
+Before, throughput stopped at about 105 requests a second, held back by the 5
+database connections. After, it is about 3.3 times higher and limited by the CPU
+(ranking and JSON); the one database query left per request is the reports lookup.
+With no added delay the gain is smaller (about 270 to 470-510 req/s), because the
+database was then cheap anyway. Be careful with these numbers: a laptop core is
+faster than Fly's shared CPU, which runs at full speed only in short bursts, so a
+real machine will handle less. The whole API process stayed under 100 MB of its
+512 MB. No request failed in any run.
+
+**Limits.** `fly.toml` sets `[http_service.concurrency]` with `type = "requests"`,
+`soft_limit = 20` and `hard_limit = 40`. Throughput stops growing between 10 and 25
+requests in flight; past that, requests only wait longer. Above the soft limit,
+Fly's proxy sends new requests to another machine (and starts it if it is asleep).
+The hard limit matches the 40 worker threads: more requests would only queue inside
+the process, so Fly's proxy holds them instead.
+
+**When to scale, in this order.**
+
+1. **A second machine.** The owner runs:
+
+   ```bash
+   fly scale count 2
+   ```
+
+   Why: with one machine, a crash or a slow restart means downtime, and the soft
+   limit has nowhere to send extra requests. With two, Fly's proxy spreads load
+   past 20 requests in flight, and with `auto_stop_machines` the second machine
+   sleeps (and costs very little) when it is not needed. Each machine keeps its own
+   quest cache (about 10 MB) and its own 5 database connections, well within what
+   Supabase's pooler allows.
+2. **More machines** when both are often above the soft limit (`fly scale count 3`,
+   and so on). The API keeps no state of its own (everything per person is in
+   Postgres), so machines can be added freely.
+3. **More memory** (`fly scale memory 1024`) only when a machine gets near 512 MB,
+   for example with many more regions. Today the process uses under 100 MB.
+
+**Why not Kubernetes.** At this scale (a few machines, one stateless API, one
+database) Fly already does what Kubernetes would: health checks, restarts, rolling
+deploys, load balancing and scale to zero. Kubernetes would add a cluster to run and
+pay for, with no gain until there are many services or far more traffic.
+
+How to run the load test: [mlops.md](mlops.md#load-test).
