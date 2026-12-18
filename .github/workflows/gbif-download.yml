@@ -40,9 +40,9 @@ jobs:
       - name: Check for the GBIF account
         if: env.GBIF_USER == '' || env.GBIF_PWD == ''
         run: echo "::warning::GBIF_USER and GBIF_PWD secrets are not set; no monthly download (the nightly refresh keeps using the search API)."
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: env.GBIF_USER != '' && env.GBIF_PWD != ''
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v7
         if: env.GBIF_USER != '' && env.GBIF_PWD != ''
         with:
           python-version: "3.12"
@@ -51,7 +51,7 @@ jobs:
       # Last month's files, so a run for some regions keeps the others' records.
       - name: Restore earlier downloads
         if: env.GBIF_USER != '' && env.GBIF_PWD != ''
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: data/gbif-download
           key: gbif-download-${{ github.run_id }}
@@ -59,7 +59,7 @@ jobs:
       # Only needed if a download ever uses the newer taxonomy (gbif_download.py).
       - name: Restore the species names cache
         if: env.GBIF_USER != '' && env.GBIF_PWD != ''
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: data/cache/backbone-names.parquet
           key: backbone-names-${{ github.run_id }}
@@ -89,18 +89,18 @@ jobs:
       # The nightly refresh restores the newest of these (key prefix gbif-download-).
       - name: Hand the records to the nightly refresh
         if: ${{ !cancelled() && env.GBIF_USER != '' && env.GBIF_PWD != '' }}
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: data/gbif-download
           key: gbif-download-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Save the species names cache
         if: ${{ !cancelled() && env.GBIF_USER != '' && env.GBIF_PWD != '' && hashFiles('data/cache/backbone-names.parquet') != '' }}
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: data/cache/backbone-names.parquet
           key: backbone-names-${{ github.run_id }}-${{ github.run_attempt }}
       # A copy that outlives the cache, for audits and re-runs.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() && env.GBIF_USER != '' && env.GBIF_PWD != '' }}
         with:
           name: gbif-download

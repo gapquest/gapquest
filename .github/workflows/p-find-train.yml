@@ -53,9 +53,9 @@ jobs:
       matrix:
         region: ${{ fromJSON(inputs.region && format('["{0}"]', inputs.region) || '["us-nj", "us-ma", "us-md"]') }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: env.DATABASE_URL != '' && env.AWS_ACCESS_KEY_ID != ''
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v7
         if: env.DATABASE_URL != '' && env.AWS_ACCESS_KEY_ID != ''
         with:
           python-version: "3.12"
@@ -65,7 +65,7 @@ jobs:
       - name: Restore records
         id: records
         if: env.DATABASE_URL != '' && env.AWS_ACCESS_KEY_ID != ''
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: data/processed/${{ matrix.region }}/records.parquet
           key: gbif-records-${{ matrix.region }}-${{ github.run_id }}
