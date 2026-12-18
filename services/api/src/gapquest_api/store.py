@@ -164,11 +164,13 @@ class MultiRegionStore:
         return [s.meta()["region"] for s in self._stores.values()]
 
 
-# Quest columns, in the shape of a quests.json entry.
+# Quest columns, in the shape of a quests.json entry. `habitat_note` is read through
+# the row's JSON, so the query also works before its migration (null then).
 _QUEST_SQL = """
 select id, region, species_key, scientific_name, common_name, taxon_group,
        st_y(location::geometry) as lat, st_x(location::geometry) as lon,
-       gap, psi, p_find, p_detect, info_gain, effort, region_records, points
+       gap, psi, p_find, p_detect, info_gain, effort, region_records, points,
+       to_jsonb(quests) ->> 'habitat_note' as habitat_note
 from public.quests
 """
 

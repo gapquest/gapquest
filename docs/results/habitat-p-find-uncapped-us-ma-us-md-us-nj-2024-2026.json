@@ -1,0 +1,2921 @@
+{
+  "description": "Hold-out test (train on year Y-1, test on Y, revisited cells with 5+ records) of the learned p_find model without habitat (learned_gbm), with habitat covariates (habitat_gbm), and with covariates plus each species' habitat model score (habitat_sdm_gbm, the version the nightly job serves when it passes habitat_gate). All GBIF records 2017-2026 from the snapshot of 1 December 2026 (GBIF.org (1 December 2026) GBIF Occurrence Download https://doi.org/10.15468/dl.kbnnz3). Intervals: 200 bootstrap resamples of cells (pooled) or 1000 of species (within species). Command: gapquest-jobs evaluate --habitat-sdm --holdout-year Y --records <snapshot records>. seconds: wall time with three runs at once on a 15-core laptop.",
+  "runs": [
+    {
+      "region": "us-ma",
+      "holdout_year": 2024,
+      "train_records": 772864,
+      "holdout_records": 204482,
+      "min_holdout_effort": 5,
+      "seed": 7,
+      "habitat_model": {
+        "inputs": [
+          "land_water",
+          "land_developed",
+          "land_barren",
+          "land_forest",
+          "land_shrub_grass",
+          "land_agriculture",
+          "land_wetland",
+          "land_diversity",
+          "elev_mean",
+          "elev_sd"
+        ],
+        "gbm_iterations": 300,
+        "seconds": 34.6
+      },
+      "habitat_sdm_model": {
+        "inputs": [
+          "land_water",
+          "land_developed",
+          "land_barren",
+          "land_forest",
+          "land_shrub_grass",
+          "land_agriculture",
+          "land_wetland",
+          "land_diversity",
+          "elev_mean",
+          "elev_sd",
+          "habitat_sdm_filled"
+        ],
+        "gbm_iterations": 300,
+        "species_model_seconds": 32.2,
+        "seconds": 97.0
+      },
+      "within_species_revisited": {
+        "scores": [
+          {
+            "scorer": "learned_gbm",
+            "species": 1661,
+            "mean_auc": 0.6872936605879563,
+            "median_auc": 0.6823624595469255
+          },
+          {
+            "scorer": "habitat_gbm",
+            "species": 1661,
+            "mean_auc": 0.7128748858752956,
+            "median_auc": 0.7075765669515669
+          },
+          {
+            "scorer": "habitat_sdm_gbm",
+            "species": 1661,
+            "mean_auc": 0.7402768324195171,
+            "median_auc": 0.7353545616182141
+          },
+          {
+            "scorer": "habitat_sdm",
+            "species": 1603,
+            "mean_auc": 0.6434080471585464,
+            "median_auc": 0.6396440929312902
+          },
+          {
+            "scorer": "neighbours_only",
+            "species": 1661,
+            "mean_auc": 0.6392684913915978,
+            "median_auc": 0.6302308802308803
+          }
+        ],
+        "comparisons": [
+          {
+            "a": "habitat_gbm",
+            "b": "learned_gbm",
+            "species": 1661,
+            "auc_difference": 0.025581225287339346,
+            "ci95": [
+              0.02301061439393513,
+              0.028159346721530334
+            ],
+            "share_species_a_better": 0.6887417218543046
+          },
+          {
+            "a": "habitat_sdm_gbm",
+            "b": "learned_gbm",
+            "species": 1661,
+            "auc_difference": 0.052983171831560885,
+            "ci95": [
+              0.04936664167568619,
+              0.056588200376958046
+            ],
+            "share_species_a_better": 0.794099939795304
+          },
+          {
+            "a": "habitat_sdm_gbm",
+            "b": "habitat_gbm",
+            "species": 1661,
+            "auc_difference": 0.02740194654422154,
+            "ci95": [
+              0.024912251270763273,
+              0.029884216759294285
+            ],
+            "share_species_a_better": 0.7218543046357616
+          }
+        ]
+      },
+      "comparisons_revisited": [
+        {
+          "a": "learned_gbm",
+          "b": "common_species",
+          "auc_difference": 0.04916074261766945,
+          "ci95": [
+            0.04331126846363076,
+            0.05470140275561697
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        },
+        {
+          "a": "learned_gbm",
+          "b": "gap_model",
+          "auc_difference": 0.20020438078615532,
+          "ci95": [
+            0.18738098749080334,
+            0.21191875665746107
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        },
+        {
+          "a": "learned_gbm",
+          "b": "learned_logistic",
+          "auc_difference": 0.012551887223455127,
+          "ci95": [
+            0.010623040754890622,
+            0.014908821484104107
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        },
+        {
+          "a": "habitat_gbm",
+          "b": "gap_model",
+          "auc_difference": 0.21564992984774956,
+          "ci95": [
+            0.20497881732918066,
+            0.2269696133470741
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        },
+        {
+          "a": "habitat_gbm",
+          "b": "learned_gbm",
+          "auc_difference": 0.015445549061594233,
+          "ci95": [
+            0.012378243983813153,
+            0.018523308099456015
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        },
+        {
+          "a": "habitat_gbm",
+          "b": "common_species",
+          "auc_difference": 0.06460629167926368,
+          "ci95": [
+            0.05864840130763582,
+            0.07206164237174839
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        },
+        {
+          "a": "habitat_sdm_gbm",
+          "b": "gap_model",
+          "auc_difference": 0.22456155189594929,
+          "ci95": [
+            0.2131088565311683,
+            0.23631418120693537
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        },
+        {
+          "a": "habitat_sdm_gbm",
+          "b": "learned_gbm",
+          "auc_difference": 0.024357171109793962,
+          "ci95": [
+            0.021082422267115097,
+            0.028199427199694593
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        },
+        {
+          "a": "habitat_sdm_gbm",
+          "b": "habitat_gbm",
+          "auc_difference": 0.00891162204819973,
+          "ci95": [
+            0.007279414808934903,
+            0.010521679236808357
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        }
+      ],
+      "promotion_gate": {
+        "passed": true,
+        "reasons": [],
+        "metrics": {
+          "lift_vs_gap_model": 0.20020438078615532,
+          "lift_vs_gap_model_ci_low": 0.18738098749080334,
+          "lift_vs_common_species": 0.04916074261766945,
+          "lift_vs_common_species_ci_low": 0.04331126846363076
+        },
+        "notes": []
+      },
+      "habitat_gate": {
+        "passed": true,
+        "reasons": [],
+        "metrics": {
+          "lift_vs_gap_model": 0.22456155189594929,
+          "lift_vs_gap_model_ci_low": 0.2131088565311683,
+          "lift_vs_learned_gbm": 0.024357171109793962,
+          "lift_vs_learned_gbm_ci_low": 0.021082422267115097
+        },
+        "notes": []
+      },
+      "seconds": 641.6,
+      "peak_memory_gb": 3.9,
+      "revisited": {
+        "pairs": 2335067,
+        "cells": 4733,
+        "new_records": 38358,
+        "base_rate": 0.0164269376424745,
+        "scores": [
+          {
+            "scorer": "learned_gbm",
+            "auc": 0.7681988419767904,
+            "average_precision": 0.054137050567829775,
+            "precision_at_100": 0.23,
+            "precision_at_500": 0.186,
+            "precision_at_1000": 0.163
+          },
+          {
+            "scorer": "learned_logistic",
+            "auc": 0.7556469547533353,
+            "average_precision": 0.05176169966750653,
+            "precision_at_100": 0.22,
+            "precision_at_500": 0.172,
+            "precision_at_1000": 0.15
+          },
+          {
+            "scorer": "gap_model_by_class",
+            "auc": 0.5711022505010059,
+            "average_precision": 0.027828588128165008,
+            "precision_at_100": 0.14,
+            "precision_at_500": 0.096,
+            "precision_at_1000": 0.095
+          },
+          {
+            "scorer": "gap_model",
+            "auc": 0.5679944611906351,
+            "average_precision": 0.028598099967021555,
+            "precision_at_100": 0.15,
+            "precision_at_500": 0.112,
+            "precision_at_1000": 0.1
+          },
+          {
+            "scorer": "neighbours_only",
+            "auc": 0.6876512465248248,
+            "average_precision": 0.04401401816561303,
+            "precision_at_100": 0.23,
+            "precision_at_500": 0.146,
+            "precision_at_1000": 0.138
+          },
+          {
+            "scorer": "common_species",
+            "auc": 0.719038099359121,
+            "average_precision": 0.039305199002551354,
+            "precision_at_100": 0.12,
+            "precision_at_500": 0.096,
+            "precision_at_1000": 0.082
+          },
+          {
+            "scorer": "least_surveyed",
+            "auc": 0.44824880854607635,
+            "average_precision": 0.015573502229812219,
+            "precision_at_100": 0.14,
+            "precision_at_500": 0.094,
+            "precision_at_1000": 0.08
+          },
+          {
+            "scorer": "random",
+            "auc": 0.5007290557404297,
+            "average_precision": 0.0164262018580299,
+            "precision_at_100": 0.01,
+            "precision_at_500": 0.01,
+            "precision_at_1000": 0.015
+          },
+          {
+            "scorer": "habitat_gbm",
+            "auc": 0.7836443910383847,
+            "average_precision": 0.06056227637724968,
+            "precision_at_100": 0.11,
+            "precision_at_500": 0.166,
+            "precision_at_1000": 0.158
+          },
+          {
+            "scorer": "habitat_sdm_gbm",
+            "auc": 0.7925560130865844,
+            "average_precision": 0.06562106138132077,
+            "precision_at_100": 0.15,
+            "precision_at_500": 0.142,
+            "precision_at_1000": 0.169
+          }
+        ]
+      }
+    },
+    {
+      "region": "us-ma",
+      "holdout_year": 2025,
+      "train_records": 977346,
+      "holdout_records": 235693,
+      "min_holdout_effort": 5,
+      "seed": 7,
+      "habitat_model": {
+        "inputs": [
+          "land_water",
+          "land_developed",
+          "land_barren",
+          "land_forest",
+          "land_shrub_grass",
+          "land_agriculture",
+          "land_wetland",
+          "land_diversity",
+          "elev_mean",
+          "elev_sd"
+        ],
+        "gbm_iterations": 300,
+        "seconds": 52.4
+      },
+      "habitat_sdm_model": {
+        "inputs": [
+          "land_water",
+          "land_developed",
+          "land_barren",
+          "land_forest",
+          "land_shrub_grass",
+          "land_agriculture",
+          "land_wetland",
+          "land_diversity",
+          "elev_mean",
+          "elev_sd",
+          "habitat_sdm_filled"
+        ],
+        "gbm_iterations": 300,
+        "species_model_seconds": 48.2,
+        "seconds": 81.9
+      },
+      "within_species_revisited": {
+        "scores": [
+          {
+            "scorer": "learned_gbm",
+            "species": 1781,
+            "mean_auc": 0.6868837324472281,
+            "median_auc": 0.6766908416259065
+          },
+          {
+            "scorer": "habitat_gbm",
+            "species": 1781,
+            "mean_auc": 0.7082621232016277,
+            "median_auc": 0.6998939554612937
+          },
+          {
+            "scorer": "habitat_sdm_gbm",
+            "species": 1781,
+            "mean_auc": 0.7347047962932821,
+            "median_auc": 0.7312559376781304
+          },
+          {
+            "scorer": "habitat_sdm",
+            "species": 1719,
+            "mean_auc": 0.6365518959067691,
+            "median_auc": 0.6340563450511094
+          },
+          {
+            "scorer": "neighbours_only",
+            "species": 1781,
+            "mean_auc": 0.632695365643975,
+            "median_auc": 0.6290245239073846
+          }
+        ],
+        "comparisons": [
+          {
+            "a": "habitat_gbm",
+            "b": "learned_gbm",
+            "species": 1781,
+            "auc_difference": 0.02137839075439959,
+            "ci95": [
+              0.01887768637543584,
+              0.023833311573404757
+            ],
+            "share_species_a_better": 0.6777091521617069
+          },
+          {
+            "a": "habitat_sdm_gbm",
+            "b": "learned_gbm",
+            "species": 1781,
+            "auc_difference": 0.047821063846053946,
+            "ci95": [
+              0.044446898455808924,
+              0.05117883229464573
+            ],
+            "share_species_a_better": 0.7720381807973049
+          },
+          {
+            "a": "habitat_sdm_gbm",
+            "b": "habitat_gbm",
+            "species": 1781,
+            "auc_difference": 0.026442673091654358,
+            "ci95": [
+              0.023782936673303334,
+              0.02908231948709061
+            ],
+            "share_species_a_better": 0.7018528916339135
+          }
+        ]
+      },
+      "comparisons_revisited": [
+        {
+          "a": "learned_gbm",
+          "b": "common_species",
+          "auc_difference": 0.051440907391422375,
+          "ci95": [
+            0.04723616694315169,
+            0.05748228552881551
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        },
+        {
+          "a": "learned_gbm",
+          "b": "gap_model",
+          "auc_difference": 0.20451771402251095,
+          "ci95": [
+            0.1927784954661027,
+            0.21629423315760465
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        },
+        {
+          "a": "learned_gbm",
+          "b": "learned_logistic",
+          "auc_difference": 0.013110226706128714,
+          "ci95": [
+            0.01125827010334679,
+            0.015071494630948812
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        },
+        {
+          "a": "habitat_gbm",
+          "b": "gap_model",
+          "auc_difference": 0.2155537556811965,
+          "ci95": [
+            0.20344590220426406,
+            0.22659182322009608
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        },
+        {
+          "a": "habitat_gbm",
+          "b": "learned_gbm",
+          "auc_difference": 0.011036041658685547,
+          "ci95": [
+            0.009342137057406052,
+            0.012687207466576589
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        },
+        {
+          "a": "habitat_gbm",
+          "b": "common_species",
+          "auc_difference": 0.06247694905010792,
+          "ci95": [
+            0.05752807225471768,
+            0.06842097225167909
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        },
+        {
+          "a": "habitat_sdm_gbm",
+          "b": "gap_model",
+          "auc_difference": 0.22817228072562468,
+          "ci95": [
+            0.2163181920195485,
+            0.23919234580321969
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        },
+        {
+          "a": "habitat_sdm_gbm",
+          "b": "learned_gbm",
+          "auc_difference": 0.023654566703113722,
+          "ci95": [
+            0.021529188402035992,
+            0.025613028939879268
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        },
+        {
+          "a": "habitat_sdm_gbm",
+          "b": "habitat_gbm",
+          "auc_difference": 0.012618525044428175,
+          "ci95": [
+            0.01085887630279514,
+            0.013953151014141296
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        }
+      ],
+      "promotion_gate": {
+        "passed": true,
+        "reasons": [],
+        "metrics": {
+          "lift_vs_gap_model": 0.20451771402251095,
+          "lift_vs_gap_model_ci_low": 0.1927784954661027,
+          "lift_vs_common_species": 0.051440907391422375,
+          "lift_vs_common_species_ci_low": 0.04723616694315169
+        },
+        "notes": []
+      },
+      "habitat_gate": {
+        "passed": true,
+        "reasons": [],
+        "metrics": {
+          "lift_vs_gap_model": 0.22817228072562468,
+          "lift_vs_gap_model_ci_low": 0.2163181920195485,
+          "lift_vs_learned_gbm": 0.023654566703113722,
+          "lift_vs_learned_gbm_ci_low": 0.021529188402035992
+        },
+        "notes": []
+      },
+      "seconds": 731.3,
+      "peak_memory_gb": 4.5,
+      "revisited": {
+        "pairs": 2859367,
+        "cells": 5247,
+        "new_records": 42660,
+        "base_rate": 0.014919386003965213,
+        "scores": [
+          {
+            "scorer": "learned_gbm",
+            "auc": 0.7761568231472212,
+            "average_precision": 0.05182544351668806,
+            "precision_at_100": 0.17,
+            "precision_at_500": 0.13,
+            "precision_at_1000": 0.13
+          },
+          {
+            "scorer": "learned_logistic",
+            "auc": 0.7630465964410925,
+            "average_precision": 0.05054893479025708,
+            "precision_at_100": 0.2,
+            "precision_at_500": 0.192,
+            "precision_at_1000": 0.17
+          },
+          {
+            "scorer": "gap_model_by_class",
+            "auc": 0.575451686334935,
+            "average_precision": 0.02684871575605721,
+            "precision_at_100": 0.12,
+            "precision_at_500": 0.118,
+            "precision_at_1000": 0.112
+          },
+          {
+            "scorer": "gap_model",
+            "auc": 0.5716391091247103,
+            "average_precision": 0.02721914236721866,
+            "precision_at_100": 0.12,
+            "precision_at_500": 0.114,
+            "precision_at_1000": 0.101
+          },
+          {
+            "scorer": "neighbours_only",
+            "auc": 0.6936227046779839,
+            "average_precision": 0.042875056005501885,
+            "precision_at_100": 0.24,
+            "precision_at_500": 0.188,
+            "precision_at_1000": 0.165
+          },
+          {
+            "scorer": "common_species",
+            "auc": 0.7247159157557989,
+            "average_precision": 0.03741652683366247,
+            "precision_at_100": 0.09,
+            "precision_at_500": 0.104,
+            "precision_at_1000": 0.088
+          },
+          {
+            "scorer": "least_surveyed",
+            "auc": 0.44851966913911473,
+            "average_precision": 0.013709615589032264,
+            "precision_at_100": 0.05,
+            "precision_at_500": 0.048,
+            "precision_at_1000": 0.045
+          },
+          {
+            "scorer": "random",
+            "auc": 0.4993935511236617,
+            "average_precision": 0.014868610612954596,
+            "precision_at_100": 0.01,
+            "precision_at_500": 0.012,
+            "precision_at_1000": 0.015
+          },
+          {
+            "scorer": "habitat_gbm",
+            "auc": 0.7871928648059068,
+            "average_precision": 0.0558283710619289,
+            "precision_at_100": 0.06,
+            "precision_at_500": 0.102,
+            "precision_at_1000": 0.103
+          },
+          {
+            "scorer": "habitat_sdm_gbm",
+            "auc": 0.799811389850335,
+            "average_precision": 0.060169403144682075,
+            "precision_at_100": 0.04,
+            "precision_at_500": 0.064,
+            "precision_at_1000": 0.084
+          }
+        ]
+      }
+    },
+    {
+      "region": "us-ma",
+      "holdout_year": 2026,
+      "train_records": 1213039,
+      "holdout_records": 237168,
+      "min_holdout_effort": 5,
+      "seed": 7,
+      "habitat_model": {
+        "inputs": [
+          "land_water",
+          "land_developed",
+          "land_barren",
+          "land_forest",
+          "land_shrub_grass",
+          "land_agriculture",
+          "land_wetland",
+          "land_diversity",
+          "elev_mean",
+          "elev_sd"
+        ],
+        "gbm_iterations": 300,
+        "seconds": 24.1
+      },
+      "habitat_sdm_model": {
+        "inputs": [
+          "land_water",
+          "land_developed",
+          "land_barren",
+          "land_forest",
+          "land_shrub_grass",
+          "land_agriculture",
+          "land_wetland",
+          "land_diversity",
+          "elev_mean",
+          "elev_sd",
+          "habitat_sdm_filled"
+        ],
+        "gbm_iterations": 300,
+        "species_model_seconds": 42.1,
+        "seconds": 65.7
+      },
+      "within_species_revisited": {
+        "scores": [
+          {
+            "scorer": "learned_gbm",
+            "species": 1770,
+            "mean_auc": 0.6878320127811802,
+            "median_auc": 0.6828297754812669
+          },
+          {
+            "scorer": "habitat_gbm",
+            "species": 1770,
+            "mean_auc": 0.7129343992684154,
+            "median_auc": 0.7050671546641497
+          },
+          {
+            "scorer": "habitat_sdm_gbm",
+            "species": 1770,
+            "mean_auc": 0.7413767394985863,
+            "median_auc": 0.7356745840620853
+          },
+          {
+            "scorer": "habitat_sdm",
+            "species": 1732,
+            "mean_auc": 0.64447787526798,
+            "median_auc": 0.6394149720518723
+          },
+          {
+            "scorer": "neighbours_only",
+            "species": 1770,
+            "mean_auc": 0.6405632052237397,
+            "median_auc": 0.6340577228083017
+          }
+        ],
+        "comparisons": [
+          {
+            "a": "habitat_gbm",
+            "b": "learned_gbm",
+            "species": 1770,
+            "auc_difference": 0.025102386487235,
+            "ci95": [
+              0.022847928471936018,
+              0.027447016595419985
+            ],
+            "share_species_a_better": 0.6926553672316385
+          },
+          {
+            "a": "habitat_sdm_gbm",
+            "b": "learned_gbm",
+            "species": 1770,
+            "auc_difference": 0.053544726717406066,
+            "ci95": [
+              0.050420671531014205,
+              0.05697998737571452
+            ],
+            "share_species_a_better": 0.7994350282485876
+          },
+          {
+            "a": "habitat_sdm_gbm",
+            "b": "habitat_gbm",
+            "species": 1770,
+            "auc_difference": 0.028442340230171066,
+            "ci95": [
+              0.025836948216508646,
+              0.030887750957878893
+            ],
+            "share_species_a_better": 0.7305084745762712
+          }
+        ]
+      },
+      "comparisons_revisited": [
+        {
+          "a": "learned_gbm",
+          "b": "common_species",
+          "auc_difference": 0.044236173871069706,
+          "ci95": [
+            0.04038776345229311,
+            0.04861554312154037
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        },
+        {
+          "a": "learned_gbm",
+          "b": "gap_model",
+          "auc_difference": 0.19449748196781325,
+          "ci95": [
+            0.18650950824615187,
+            0.20385819282575268
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        },
+        {
+          "a": "learned_gbm",
+          "b": "learned_logistic",
+          "auc_difference": 0.011019267410080191,
+          "ci95": [
+            0.009230420175561416,
+            0.013306023351520202
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        },
+        {
+          "a": "habitat_gbm",
+          "b": "gap_model",
+          "auc_difference": 0.20718129051997325,
+          "ci95": [
+            0.19883535695491894,
+            0.21669559371841207
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        },
+        {
+          "a": "habitat_gbm",
+          "b": "learned_gbm",
+          "auc_difference": 0.012683808552160003,
+          "ci95": [
+            0.010941648605507615,
+            0.014384423648688749
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        },
+        {
+          "a": "habitat_gbm",
+          "b": "common_species",
+          "auc_difference": 0.05691998242322971,
+          "ci95": [
+            0.052410906716946926,
+            0.061725821023795646
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        },
+        {
+          "a": "habitat_sdm_gbm",
+          "b": "gap_model",
+          "auc_difference": 0.22175192100963226,
+          "ci95": [
+            0.21337619082289516,
+            0.2310641979086958
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        },
+        {
+          "a": "habitat_sdm_gbm",
+          "b": "learned_gbm",
+          "auc_difference": 0.027254439041819012,
+          "ci95": [
+            0.025161688970572693,
+            0.029183658175186866
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        },
+        {
+          "a": "habitat_sdm_gbm",
+          "b": "habitat_gbm",
+          "auc_difference": 0.014570630489659009,
+          "ci95": [
+            0.013230400937785047,
+            0.01568328197531088
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        }
+      ],
+      "promotion_gate": {
+        "passed": true,
+        "reasons": [],
+        "metrics": {
+          "lift_vs_gap_model": 0.19449748196781325,
+          "lift_vs_gap_model_ci_low": 0.18650950824615187,
+          "lift_vs_common_species": 0.044236173871069706,
+          "lift_vs_common_species_ci_low": 0.04038776345229311
+        },
+        "notes": []
+      },
+      "habitat_gate": {
+        "passed": true,
+        "reasons": [],
+        "metrics": {
+          "lift_vs_gap_model": 0.22175192100963226,
+          "lift_vs_gap_model_ci_low": 0.21337619082289516,
+          "lift_vs_learned_gbm": 0.027254439041819012,
+          "lift_vs_learned_gbm_ci_low": 0.025161688970572693
+        },
+        "notes": []
+      },
+      "seconds": 517.8,
+      "peak_memory_gb": 6.0,
+      "revisited": {
+        "pairs": 3409422,
+        "cells": 5807,
+        "new_records": 47504,
+        "base_rate": 0.013933153478800805,
+        "scores": [
+          {
+            "scorer": "learned_gbm",
+            "auc": 0.7848734743206632,
+            "average_precision": 0.0493705189809891,
+            "precision_at_100": 0.11,
+            "precision_at_500": 0.134,
+            "precision_at_1000": 0.128
+          },
+          {
+            "scorer": "learned_logistic",
+            "auc": 0.773854206910583,
+            "average_precision": 0.04886854636558269,
+            "precision_at_100": 0.22,
+            "precision_at_500": 0.206,
+            "precision_at_1000": 0.182
+          },
+          {
+            "scorer": "gap_model_by_class",
+            "auc": 0.5870627305131155,
+            "average_precision": 0.02679333753981422,
+            "precision_at_100": 0.16,
+            "precision_at_500": 0.136,
+            "precision_at_1000": 0.125
+          },
+          {
+            "scorer": "gap_model",
+            "auc": 0.59037599235285,
+            "average_precision": 0.02843104319716865,
+            "precision_at_100": 0.29,
+            "precision_at_500": 0.166,
+            "precision_at_1000": 0.147
+          },
+          {
+            "scorer": "neighbours_only",
+            "auc": 0.7006395251130365,
+            "average_precision": 0.04192702472652291,
+            "precision_at_100": 0.25,
+            "precision_at_500": 0.228,
+            "precision_at_1000": 0.192
+          },
+          {
+            "scorer": "common_species",
+            "auc": 0.7406373004495935,
+            "average_precision": 0.0369697451002062,
+            "precision_at_100": 0.08,
+            "precision_at_500": 0.074,
+            "precision_at_1000": 0.073
+          },
+          {
+            "scorer": "least_surveyed",
+            "auc": 0.4671645827200054,
+            "average_precision": 0.013545821069440998,
+            "precision_at_100": 0.07,
+            "precision_at_500": 0.044,
+            "precision_at_1000": 0.042
+          },
+          {
+            "scorer": "random",
+            "auc": 0.5023834497366007,
+            "average_precision": 0.014015345245879211,
+            "precision_at_100": 0.01,
+            "precision_at_500": 0.008,
+            "precision_at_1000": 0.008
+          },
+          {
+            "scorer": "habitat_gbm",
+            "auc": 0.7975572828728232,
+            "average_precision": 0.05683396429423952,
+            "precision_at_100": 0.22,
+            "precision_at_500": 0.2,
+            "precision_at_1000": 0.174
+          },
+          {
+            "scorer": "habitat_sdm_gbm",
+            "auc": 0.8121279133624822,
+            "average_precision": 0.0627614473219738,
+            "precision_at_100": 0.26,
+            "precision_at_500": 0.21,
+            "precision_at_1000": 0.19
+          }
+        ]
+      }
+    },
+    {
+      "region": "us-md",
+      "holdout_year": 2024,
+      "train_records": 620614,
+      "holdout_records": 153243,
+      "min_holdout_effort": 5,
+      "seed": 7,
+      "habitat_model": {
+        "inputs": [
+          "land_water",
+          "land_developed",
+          "land_barren",
+          "land_forest",
+          "land_shrub_grass",
+          "land_agriculture",
+          "land_wetland",
+          "land_diversity",
+          "elev_mean",
+          "elev_sd"
+        ],
+        "gbm_iterations": 300,
+        "seconds": 37.3
+      },
+      "habitat_sdm_model": {
+        "inputs": [
+          "land_water",
+          "land_developed",
+          "land_barren",
+          "land_forest",
+          "land_shrub_grass",
+          "land_agriculture",
+          "land_wetland",
+          "land_diversity",
+          "elev_mean",
+          "elev_sd",
+          "habitat_sdm_filled"
+        ],
+        "gbm_iterations": 300,
+        "species_model_seconds": 25.2,
+        "seconds": 83.9
+      },
+      "within_species_revisited": {
+        "scores": [
+          {
+            "scorer": "learned_gbm",
+            "species": 1488,
+            "mean_auc": 0.677586300661686,
+            "median_auc": 0.6747022106897679
+          },
+          {
+            "scorer": "habitat_gbm",
+            "species": 1488,
+            "mean_auc": 0.6973837273601763,
+            "median_auc": 0.695476981876139
+          },
+          {
+            "scorer": "habitat_sdm_gbm",
+            "species": 1488,
+            "mean_auc": 0.7180168569458565,
+            "median_auc": 0.7156919578205725
+          },
+          {
+            "scorer": "habitat_sdm",
+            "species": 1449,
+            "mean_auc": 0.6004828956583711,
+            "median_auc": 0.5972602739726027
+          },
+          {
+            "scorer": "neighbours_only",
+            "species": 1488,
+            "mean_auc": 0.6207528771043077,
+            "median_auc": 0.621502393872085
+          }
+        ],
+        "comparisons": [
+          {
+            "a": "habitat_gbm",
+            "b": "learned_gbm",
+            "species": 1488,
+            "auc_difference": 0.019797426698490182,
+            "ci95": [
+              0.01746858778340193,
+              0.022243489546172335
+            ],
+            "share_species_a_better": 0.6841397849462365
+          },
+          {
+            "a": "habitat_sdm_gbm",
+            "b": "learned_gbm",
+            "species": 1488,
+            "auc_difference": 0.040430556284170444,
+            "ci95": [
+              0.03722143919942198,
+              0.04383277417666097
+            ],
+            "share_species_a_better": 0.7647849462365591
+          },
+          {
+            "a": "habitat_sdm_gbm",
+            "b": "habitat_gbm",
+            "species": 1488,
+            "auc_difference": 0.02063312958568026,
+            "ci95": [
+              0.018040253306863287,
+              0.02318252203566581
+            ],
+            "share_species_a_better": 0.6720430107526881
+          }
+        ]
+      },
+      "comparisons_revisited": [
+        {
+          "a": "learned_gbm",
+          "b": "common_species",
+          "auc_difference": 0.05346235265166133,
+          "ci95": [
+            0.047949604345769226,
+            0.059320546433071386
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        },
+        {
+          "a": "learned_gbm",
+          "b": "gap_model",
+          "auc_difference": 0.2240444946423883,
+          "ci95": [
+            0.20947721077429193,
+            0.23922918021091755
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        },
+        {
+          "a": "learned_gbm",
+          "b": "learned_logistic",
+          "auc_difference": 0.010220398648996043,
+          "ci95": [
+            0.007942359504217955,
+            0.012448717783742458
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        },
+        {
+          "a": "habitat_gbm",
+          "b": "gap_model",
+          "auc_difference": 0.23525555393714226,
+          "ci95": [
+            0.22053008921345973,
+            0.24992745017434814
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        },
+        {
+          "a": "habitat_gbm",
+          "b": "learned_gbm",
+          "auc_difference": 0.011211059294753967,
+          "ci95": [
+            0.009428980147542676,
+            0.01291319897094323
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        },
+        {
+          "a": "habitat_gbm",
+          "b": "common_species",
+          "auc_difference": 0.0646734119464153,
+          "ci95": [
+            0.05821273093168511,
+            0.07089547629105197
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        },
+        {
+          "a": "habitat_sdm_gbm",
+          "b": "gap_model",
+          "auc_difference": 0.24571126132620258,
+          "ci95": [
+            0.23115285309723865,
+            0.2598974797734316
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        },
+        {
+          "a": "habitat_sdm_gbm",
+          "b": "learned_gbm",
+          "auc_difference": 0.021666766683814287,
+          "ci95": [
+            0.019736497568126232,
+            0.02406477839579213
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        },
+        {
+          "a": "habitat_sdm_gbm",
+          "b": "habitat_gbm",
+          "auc_difference": 0.01045570738906032,
+          "ci95": [
+            0.00914034030980182,
+            0.011882056519958772
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        }
+      ],
+      "promotion_gate": {
+        "passed": true,
+        "reasons": [],
+        "metrics": {
+          "lift_vs_gap_model": 0.2240444946423883,
+          "lift_vs_gap_model_ci_low": 0.20947721077429193,
+          "lift_vs_common_species": 0.05346235265166133,
+          "lift_vs_common_species_ci_low": 0.047949604345769226
+        },
+        "notes": []
+      },
+      "habitat_gate": {
+        "passed": true,
+        "reasons": [],
+        "metrics": {
+          "lift_vs_gap_model": 0.24571126132620258,
+          "lift_vs_gap_model_ci_low": 0.23115285309723865,
+          "lift_vs_learned_gbm": 0.021666766683814287,
+          "lift_vs_learned_gbm_ci_low": 0.019736497568126232
+        },
+        "notes": []
+      },
+      "seconds": 543.2,
+      "peak_memory_gb": 4.1,
+      "revisited": {
+        "pairs": 1750423,
+        "cells": 3747,
+        "new_records": 29390,
+        "base_rate": 0.016790227276492597,
+        "scores": [
+          {
+            "scorer": "learned_gbm",
+            "auc": 0.76070533746936,
+            "average_precision": 0.05462477858112749,
+            "precision_at_100": 0.22,
+            "precision_at_500": 0.178,
+            "precision_at_1000": 0.156
+          },
+          {
+            "scorer": "learned_logistic",
+            "auc": 0.7504849388203639,
+            "average_precision": 0.05333155158641677,
+            "precision_at_100": 0.18,
+            "precision_at_500": 0.19,
+            "precision_at_1000": 0.171
+          },
+          {
+            "scorer": "gap_model_by_class",
+            "auc": 0.5704510863661221,
+            "average_precision": 0.02689411702842574,
+            "precision_at_100": 0.16,
+            "precision_at_500": 0.112,
+            "precision_at_1000": 0.099
+          },
+          {
+            "scorer": "gap_model",
+            "auc": 0.5366608428269717,
+            "average_precision": 0.025493113930230404,
+            "precision_at_100": 0.17,
+            "precision_at_500": 0.108,
+            "precision_at_1000": 0.091
+          },
+          {
+            "scorer": "neighbours_only",
+            "auc": 0.6809290256000609,
+            "average_precision": 0.041483743448243425,
+            "precision_at_100": 0.14,
+            "precision_at_500": 0.156,
+            "precision_at_1000": 0.147
+          },
+          {
+            "scorer": "common_species",
+            "auc": 0.7072429848176986,
+            "average_precision": 0.037889482429579686,
+            "precision_at_100": 0.06,
+            "precision_at_500": 0.08,
+            "precision_at_1000": 0.07
+          },
+          {
+            "scorer": "least_surveyed",
+            "auc": 0.41249005535111705,
+            "average_precision": 0.013885933799892402,
+            "precision_at_100": 0.03,
+            "precision_at_500": 0.04,
+            "precision_at_1000": 0.036
+          },
+          {
+            "scorer": "random",
+            "auc": 0.5012925289212037,
+            "average_precision": 0.01682184430934327,
+            "precision_at_100": 0.03,
+            "precision_at_500": 0.016,
+            "precision_at_1000": 0.015
+          },
+          {
+            "scorer": "habitat_gbm",
+            "auc": 0.7719163967641139,
+            "average_precision": 0.06103772839508055,
+            "precision_at_100": 0.18,
+            "precision_at_500": 0.23,
+            "precision_at_1000": 0.224
+          },
+          {
+            "scorer": "habitat_sdm_gbm",
+            "auc": 0.7823721041531743,
+            "average_precision": 0.06495589254055809,
+            "precision_at_100": 0.23,
+            "precision_at_500": 0.216,
+            "precision_at_1000": 0.22
+          }
+        ]
+      }
+    },
+    {
+      "region": "us-md",
+      "holdout_year": 2025,
+      "train_records": 773857,
+      "holdout_records": 182773,
+      "min_holdout_effort": 5,
+      "seed": 7,
+      "habitat_model": {
+        "inputs": [
+          "land_water",
+          "land_developed",
+          "land_barren",
+          "land_forest",
+          "land_shrub_grass",
+          "land_agriculture",
+          "land_wetland",
+          "land_diversity",
+          "elev_mean",
+          "elev_sd"
+        ],
+        "gbm_iterations": 300,
+        "seconds": 27.5
+      },
+      "habitat_sdm_model": {
+        "inputs": [
+          "land_water",
+          "land_developed",
+          "land_barren",
+          "land_forest",
+          "land_shrub_grass",
+          "land_agriculture",
+          "land_wetland",
+          "land_diversity",
+          "elev_mean",
+          "elev_sd",
+          "habitat_sdm_filled"
+        ],
+        "gbm_iterations": 300,
+        "species_model_seconds": 38.8,
+        "seconds": 74.4
+      },
+      "within_species_revisited": {
+        "scores": [
+          {
+            "scorer": "learned_gbm",
+            "species": 1562,
+            "mean_auc": 0.6839052612088419,
+            "median_auc": 0.6775493637097654
+          },
+          {
+            "scorer": "habitat_gbm",
+            "species": 1562,
+            "mean_auc": 0.702904560542633,
+            "median_auc": 0.7005215628778823
+          },
+          {
+            "scorer": "habitat_sdm_gbm",
+            "species": 1562,
+            "mean_auc": 0.7224173322497378,
+            "median_auc": 0.7196421162332935
+          },
+          {
+            "scorer": "habitat_sdm",
+            "species": 1539,
+            "mean_auc": 0.6127232183746627,
+            "median_auc": 0.6085805626598465
+          },
+          {
+            "scorer": "neighbours_only",
+            "species": 1562,
+            "mean_auc": 0.6255635378847975,
+            "median_auc": 0.6208852502727449
+          }
+        ],
+        "comparisons": [
+          {
+            "a": "habitat_gbm",
+            "b": "learned_gbm",
+            "species": 1562,
+            "auc_difference": 0.01899929933379125,
+            "ci95": [
+              0.0166357050283997,
+              0.02115308021767724
+            ],
+            "share_species_a_better": 0.674775928297055
+          },
+          {
+            "a": "habitat_sdm_gbm",
+            "b": "learned_gbm",
+            "species": 1562,
+            "auc_difference": 0.038512071040895976,
+            "ci95": [
+              0.03517491405396464,
+              0.04192257101720963
+            ],
+            "share_species_a_better": 0.7682458386683739
+          },
+          {
+            "a": "habitat_sdm_gbm",
+            "b": "habitat_gbm",
+            "species": 1562,
+            "auc_difference": 0.01951277170710473,
+            "ci95": [
+              0.017112185274868963,
+              0.021901045597695665
+            ],
+            "share_species_a_better": 0.6920614596670934
+          }
+        ]
+      },
+      "comparisons_revisited": [
+        {
+          "a": "learned_gbm",
+          "b": "common_species",
+          "auc_difference": 0.04704033154760745,
+          "ci95": [
+            0.04267044497972894,
+            0.051957689881552915
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        },
+        {
+          "a": "learned_gbm",
+          "b": "gap_model",
+          "auc_difference": 0.22735698640834257,
+          "ci95": [
+            0.21482533293855033,
+            0.23878504424882252
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        },
+        {
+          "a": "learned_gbm",
+          "b": "learned_logistic",
+          "auc_difference": 0.010433111674973294,
+          "ci95": [
+            0.008502110035447874,
+            0.012444345741601026
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        },
+        {
+          "a": "habitat_gbm",
+          "b": "gap_model",
+          "auc_difference": 0.23697574878997107,
+          "ci95": [
+            0.2247559176620355,
+            0.24903935027666102
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        },
+        {
+          "a": "habitat_gbm",
+          "b": "learned_gbm",
+          "auc_difference": 0.00961876238162851,
+          "ci95": [
+            0.008170002640809249,
+            0.01126288606588921
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        },
+        {
+          "a": "habitat_gbm",
+          "b": "common_species",
+          "auc_difference": 0.05665909392923596,
+          "ci95": [
+            0.052301811255360486,
+            0.06171778718369325
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        },
+        {
+          "a": "habitat_sdm_gbm",
+          "b": "gap_model",
+          "auc_difference": 0.2461145690751635,
+          "ci95": [
+            0.23395121621475035,
+            0.25784964904508434
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        },
+        {
+          "a": "habitat_sdm_gbm",
+          "b": "learned_gbm",
+          "auc_difference": 0.018757582666820927,
+          "ci95": [
+            0.01670051404163153,
+            0.02068105927674313
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        },
+        {
+          "a": "habitat_sdm_gbm",
+          "b": "habitat_gbm",
+          "auc_difference": 0.009138820285192417,
+          "ci95": [
+            0.007483401789685651,
+            0.010451647395756658
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        }
+      ],
+      "promotion_gate": {
+        "passed": true,
+        "reasons": [],
+        "metrics": {
+          "lift_vs_gap_model": 0.22735698640834257,
+          "lift_vs_gap_model_ci_low": 0.21482533293855033,
+          "lift_vs_common_species": 0.04704033154760745,
+          "lift_vs_common_species_ci_low": 0.04267044497972894
+        },
+        "notes": []
+      },
+      "habitat_gate": {
+        "passed": true,
+        "reasons": [],
+        "metrics": {
+          "lift_vs_gap_model": 0.2461145690751635,
+          "lift_vs_gap_model_ci_low": 0.23395121621475035,
+          "lift_vs_learned_gbm": 0.018757582666820927,
+          "lift_vs_learned_gbm_ci_low": 0.01670051404163153
+        },
+        "notes": []
+      },
+      "seconds": 535.1,
+      "peak_memory_gb": 4.4,
+      "revisited": {
+        "pairs": 2132395,
+        "cells": 4041,
+        "new_records": 34699,
+        "base_rate": 0.016272313525402187,
+        "scores": [
+          {
+            "scorer": "learned_gbm",
+            "auc": 0.7721393035924748,
+            "average_precision": 0.054649386683917084,
+            "precision_at_100": 0.13,
+            "precision_at_500": 0.158,
+            "precision_at_1000": 0.132
+          },
+          {
+            "scorer": "learned_logistic",
+            "auc": 0.7617061919175016,
+            "average_precision": 0.054640017629071724,
+            "precision_at_100": 0.19,
+            "precision_at_500": 0.18,
+            "precision_at_1000": 0.166
+          },
+          {
+            "scorer": "gap_model_by_class",
+            "auc": 0.5733061278362054,
+            "average_precision": 0.026464051231000346,
+            "precision_at_100": 0.11,
+            "precision_at_500": 0.09,
+            "precision_at_1000": 0.093
+          },
+          {
+            "scorer": "gap_model",
+            "auc": 0.5447823171841323,
+            "average_precision": 0.025385701499557253,
+            "precision_at_100": 0.09,
+            "precision_at_500": 0.082,
+            "precision_at_1000": 0.071
+          },
+          {
+            "scorer": "neighbours_only",
+            "auc": 0.6849648345280122,
+            "average_precision": 0.0415239435532436,
+            "precision_at_100": 0.12,
+            "precision_at_500": 0.134,
+            "precision_at_1000": 0.134
+          },
+          {
+            "scorer": "common_species",
+            "auc": 0.7250989720448674,
+            "average_precision": 0.04058703187160641,
+            "precision_at_100": 0.13,
+            "precision_at_500": 0.12,
+            "precision_at_1000": 0.111
+          },
+          {
+            "scorer": "least_surveyed",
+            "auc": 0.42213679263988996,
+            "average_precision": 0.013995238747578503,
+            "precision_at_100": 0.06,
+            "precision_at_500": 0.052,
+            "precision_at_1000": 0.042
+          },
+          {
+            "scorer": "random",
+            "auc": 0.5002084045816615,
+            "average_precision": 0.01634660731579374,
+            "precision_at_100": 0.02,
+            "precision_at_500": 0.022,
+            "precision_at_1000": 0.021
+          },
+          {
+            "scorer": "habitat_gbm",
+            "auc": 0.7817580659741034,
+            "average_precision": 0.0606389207157939,
+            "precision_at_100": 0.2,
+            "precision_at_500": 0.19,
+            "precision_at_1000": 0.19
+          },
+          {
+            "scorer": "habitat_sdm_gbm",
+            "auc": 0.7908968862592958,
+            "average_precision": 0.06380952861421436,
+            "precision_at_100": 0.12,
+            "precision_at_500": 0.168,
+            "precision_at_1000": 0.176
+          }
+        ]
+      }
+    },
+    {
+      "region": "us-md",
+      "holdout_year": 2026,
+      "train_records": 956630,
+      "holdout_records": 189620,
+      "min_holdout_effort": 5,
+      "seed": 7,
+      "habitat_model": {
+        "inputs": [
+          "land_water",
+          "land_developed",
+          "land_barren",
+          "land_forest",
+          "land_shrub_grass",
+          "land_agriculture",
+          "land_wetland",
+          "land_diversity",
+          "elev_mean",
+          "elev_sd"
+        ],
+        "gbm_iterations": 300,
+        "seconds": 30.8
+      },
+      "habitat_sdm_model": {
+        "inputs": [
+          "land_water",
+          "land_developed",
+          "land_barren",
+          "land_forest",
+          "land_shrub_grass",
+          "land_agriculture",
+          "land_wetland",
+          "land_diversity",
+          "elev_mean",
+          "elev_sd",
+          "habitat_sdm_filled"
+        ],
+        "gbm_iterations": 300,
+        "species_model_seconds": 46.7,
+        "seconds": 73.3
+      },
+      "within_species_revisited": {
+        "scores": [
+          {
+            "scorer": "learned_gbm",
+            "species": 1562,
+            "mean_auc": 0.6776187494531556,
+            "median_auc": 0.6725240929523594
+          },
+          {
+            "scorer": "habitat_gbm",
+            "species": 1562,
+            "mean_auc": 0.7000695830406651,
+            "median_auc": 0.6946351917333339
+          },
+          {
+            "scorer": "habitat_sdm_gbm",
+            "species": 1562,
+            "mean_auc": 0.7231942306463217,
+            "median_auc": 0.7171033384979673
+          },
+          {
+            "scorer": "habitat_sdm",
+            "species": 1538,
+            "mean_auc": 0.6176086989499143,
+            "median_auc": 0.6048546278385573
+          },
+          {
+            "scorer": "neighbours_only",
+            "species": 1562,
+            "mean_auc": 0.6281167295653683,
+            "median_auc": 0.6241752630088442
+          }
+        ],
+        "comparisons": [
+          {
+            "a": "habitat_gbm",
+            "b": "learned_gbm",
+            "species": 1562,
+            "auc_difference": 0.02245083358750956,
+            "ci95": [
+              0.020087680500007733,
+              0.024783951134449474
+            ],
+            "share_species_a_better": 0.6991037131882202
+          },
+          {
+            "a": "habitat_sdm_gbm",
+            "b": "learned_gbm",
+            "species": 1562,
+            "auc_difference": 0.04557548119316612,
+            "ci95": [
+              0.042345350133642344,
+              0.048882553083714315
+            ],
+            "share_species_a_better": 0.7861715749039693
+          },
+          {
+            "a": "habitat_sdm_gbm",
+            "b": "habitat_gbm",
+            "species": 1562,
+            "auc_difference": 0.02312464760565656,
+            "ci95": [
+              0.0206709933562653,
+              0.02561382603789384
+            ],
+            "share_species_a_better": 0.70550576184379
+          }
+        ]
+      },
+      "comparisons_revisited": [
+        {
+          "a": "learned_gbm",
+          "b": "common_species",
+          "auc_difference": 0.04402036763984629,
+          "ci95": [
+            0.03959985510110453,
+            0.04812560879085703
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        },
+        {
+          "a": "learned_gbm",
+          "b": "gap_model",
+          "auc_difference": 0.2259117456691062,
+          "ci95": [
+            0.2147588552718369,
+            0.23772003168751488
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        },
+        {
+          "a": "learned_gbm",
+          "b": "learned_logistic",
+          "auc_difference": 0.011419795867045113,
+          "ci95": [
+            0.009652146688909347,
+            0.013836949190514924
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        },
+        {
+          "a": "habitat_gbm",
+          "b": "gap_model",
+          "auc_difference": 0.2369863271864091,
+          "ci95": [
+            0.22561391424770028,
+            0.24869209226259126
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        },
+        {
+          "a": "habitat_gbm",
+          "b": "learned_gbm",
+          "auc_difference": 0.011074581517302895,
+          "ci95": [
+            0.009301599886014422,
+            0.013335238333765709
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        },
+        {
+          "a": "habitat_gbm",
+          "b": "common_species",
+          "auc_difference": 0.05509494915714919,
+          "ci95": [
+            0.050234823746517776,
+            0.05953305873318093
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        },
+        {
+          "a": "habitat_sdm_gbm",
+          "b": "gap_model",
+          "auc_difference": 0.24700313624852988,
+          "ci95": [
+            0.23579519916474956,
+            0.258311997013953
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        },
+        {
+          "a": "habitat_sdm_gbm",
+          "b": "learned_gbm",
+          "auc_difference": 0.021091390579423663,
+          "ci95": [
+            0.01884247576303366,
+            0.02342299100222267
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        },
+        {
+          "a": "habitat_sdm_gbm",
+          "b": "habitat_gbm",
+          "auc_difference": 0.010016809062120768,
+          "ci95": [
+            0.008693371701062325,
+            0.011166437518925654
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        }
+      ],
+      "promotion_gate": {
+        "passed": true,
+        "reasons": [],
+        "metrics": {
+          "lift_vs_gap_model": 0.2259117456691062,
+          "lift_vs_gap_model_ci_low": 0.2147588552718369,
+          "lift_vs_common_species": 0.04402036763984629,
+          "lift_vs_common_species_ci_low": 0.03959985510110453
+        },
+        "notes": []
+      },
+      "habitat_gate": {
+        "passed": true,
+        "reasons": [],
+        "metrics": {
+          "lift_vs_gap_model": 0.24700313624852988,
+          "lift_vs_gap_model_ci_low": 0.23579519916474956,
+          "lift_vs_learned_gbm": 0.021091390579423663,
+          "lift_vs_learned_gbm_ci_low": 0.01884247576303366
+        },
+        "notes": []
+      },
+      "seconds": 532.4,
+      "peak_memory_gb": 4.5,
+      "revisited": {
+        "pairs": 2411635,
+        "cells": 4181,
+        "new_records": 35838,
+        "base_rate": 0.014860457739251586,
+        "scores": [
+          {
+            "scorer": "learned_gbm",
+            "auc": 0.7793420129052124,
+            "average_precision": 0.05312254308191827,
+            "precision_at_100": 0.19,
+            "precision_at_500": 0.158,
+            "precision_at_1000": 0.151
+          },
+          {
+            "scorer": "learned_logistic",
+            "auc": 0.7679222170381673,
+            "average_precision": 0.052116429911722655,
+            "precision_at_100": 0.26,
+            "precision_at_500": 0.182,
+            "precision_at_1000": 0.161
+          },
+          {
+            "scorer": "gap_model_by_class",
+            "auc": 0.5806836735359495,
+            "average_precision": 0.025666994489253827,
+            "precision_at_100": 0.2,
+            "precision_at_500": 0.118,
+            "precision_at_1000": 0.114
+          },
+          {
+            "scorer": "gap_model",
+            "auc": 0.5534302672361062,
+            "average_precision": 0.02436121002371215,
+            "precision_at_100": 0.19,
+            "precision_at_500": 0.104,
+            "precision_at_1000": 0.097
+          },
+          {
+            "scorer": "neighbours_only",
+            "auc": 0.6903877844501068,
+            "average_precision": 0.04002166987392492,
+            "precision_at_100": 0.25,
+            "precision_at_500": 0.166,
+            "precision_at_1000": 0.151
+          },
+          {
+            "scorer": "common_species",
+            "auc": 0.7353216452653661,
+            "average_precision": 0.03933891981708627,
+            "precision_at_100": 0.1,
+            "precision_at_500": 0.102,
+            "precision_at_1000": 0.094
+          },
+          {
+            "scorer": "least_surveyed",
+            "auc": 0.43314377839031465,
+            "average_precision": 0.013177634301552048,
+            "precision_at_100": 0.05,
+            "precision_at_500": 0.042,
+            "precision_at_1000": 0.035
+          },
+          {
+            "scorer": "random",
+            "auc": 0.49892229405884303,
+            "average_precision": 0.014784326124156089,
+            "precision_at_100": 0.01,
+            "precision_at_500": 0.026,
+            "precision_at_1000": 0.021
+          },
+          {
+            "scorer": "habitat_gbm",
+            "auc": 0.7904165944225153,
+            "average_precision": 0.05958178989209361,
+            "precision_at_100": 0.2,
+            "precision_at_500": 0.214,
+            "precision_at_1000": 0.193
+          },
+          {
+            "scorer": "habitat_sdm_gbm",
+            "auc": 0.8004334034846361,
+            "average_precision": 0.06419347375276836,
+            "precision_at_100": 0.22,
+            "precision_at_500": 0.228,
+            "precision_at_1000": 0.194
+          }
+        ]
+      }
+    },
+    {
+      "region": "us-nj",
+      "holdout_year": 2024,
+      "train_records": 507326,
+      "holdout_records": 101580,
+      "min_holdout_effort": 5,
+      "seed": 7,
+      "habitat_model": {
+        "inputs": [
+          "land_water",
+          "land_developed",
+          "land_barren",
+          "land_forest",
+          "land_shrub_grass",
+          "land_agriculture",
+          "land_wetland",
+          "land_diversity",
+          "elev_mean",
+          "elev_sd"
+        ],
+        "gbm_iterations": 300,
+        "seconds": 35.8
+      },
+      "habitat_sdm_model": {
+        "inputs": [
+          "land_water",
+          "land_developed",
+          "land_barren",
+          "land_forest",
+          "land_shrub_grass",
+          "land_agriculture",
+          "land_wetland",
+          "land_diversity",
+          "elev_mean",
+          "elev_sd",
+          "habitat_sdm_filled"
+        ],
+        "gbm_iterations": 300,
+        "species_model_seconds": 19.5,
+        "seconds": 28.8
+      },
+      "within_species_revisited": {
+        "scores": [
+          {
+            "scorer": "learned_gbm",
+            "species": 1103,
+            "mean_auc": 0.6515811903094697,
+            "median_auc": 0.6452192667145938
+          },
+          {
+            "scorer": "habitat_gbm",
+            "species": 1103,
+            "mean_auc": 0.6764780187960289,
+            "median_auc": 0.6780538302277432
+          },
+          {
+            "scorer": "habitat_sdm_gbm",
+            "species": 1103,
+            "mean_auc": 0.6941467921484649,
+            "median_auc": 0.6981600598354525
+          },
+          {
+            "scorer": "habitat_sdm",
+            "species": 1064,
+            "mean_auc": 0.6052513766093777,
+            "median_auc": 0.6086293232075464
+          },
+          {
+            "scorer": "neighbours_only",
+            "species": 1103,
+            "mean_auc": 0.623746821906973,
+            "median_auc": 0.6208193668528864
+          }
+        ],
+        "comparisons": [
+          {
+            "a": "habitat_gbm",
+            "b": "learned_gbm",
+            "species": 1103,
+            "auc_difference": 0.024896828486559195,
+            "ci95": [
+              0.021284235060687513,
+              0.028656616445535375
+            ],
+            "share_species_a_better": 0.6654578422484134
+          },
+          {
+            "a": "habitat_sdm_gbm",
+            "b": "learned_gbm",
+            "species": 1103,
+            "auc_difference": 0.0425656018389951,
+            "ci95": [
+              0.03735005940724142,
+              0.04785463276289282
+            ],
+            "share_species_a_better": 0.7198549410698096
+          },
+          {
+            "a": "habitat_sdm_gbm",
+            "b": "habitat_gbm",
+            "species": 1103,
+            "auc_difference": 0.017668773352435895,
+            "ci95": [
+              0.013995288189879366,
+              0.021251187901749735
+            ],
+            "share_species_a_better": 0.6264732547597461
+          }
+        ]
+      },
+      "comparisons_revisited": [
+        {
+          "a": "learned_gbm",
+          "b": "common_species",
+          "auc_difference": 0.05077842062976512,
+          "ci95": [
+            0.042997036237401476,
+            0.059104785786235126
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        },
+        {
+          "a": "learned_gbm",
+          "b": "gap_model",
+          "auc_difference": 0.19415424044895568,
+          "ci95": [
+            0.179188802969662,
+            0.2089802283454918
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        },
+        {
+          "a": "learned_gbm",
+          "b": "learned_logistic",
+          "auc_difference": 0.013730529857496787,
+          "ci95": [
+            0.01066172142436661,
+            0.01731370463270998
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        },
+        {
+          "a": "habitat_gbm",
+          "b": "gap_model",
+          "auc_difference": 0.20754818059263136,
+          "ci95": [
+            0.19234124197016245,
+            0.2225867194552683
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        },
+        {
+          "a": "habitat_gbm",
+          "b": "learned_gbm",
+          "auc_difference": 0.013393940143675676,
+          "ci95": [
+            0.010566974497209336,
+            0.01639699893762725
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        },
+        {
+          "a": "habitat_gbm",
+          "b": "common_species",
+          "auc_difference": 0.0641723607734408,
+          "ci95": [
+            0.056435009632904154,
+            0.07385490451091992
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        },
+        {
+          "a": "habitat_sdm_gbm",
+          "b": "gap_model",
+          "auc_difference": 0.21324646170444195,
+          "ci95": [
+            0.1986950800683731,
+            0.22827045009372116
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        },
+        {
+          "a": "habitat_sdm_gbm",
+          "b": "learned_gbm",
+          "auc_difference": 0.019092221255486264,
+          "ci95": [
+            0.01568807998396149,
+            0.022206866320055085
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        },
+        {
+          "a": "habitat_sdm_gbm",
+          "b": "habitat_gbm",
+          "auc_difference": 0.005698281111810588,
+          "ci95": [
+            0.0034157173784976624,
+            0.008022806123422987
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        }
+      ],
+      "promotion_gate": {
+        "passed": true,
+        "reasons": [],
+        "metrics": {
+          "lift_vs_gap_model": 0.19415424044895568,
+          "lift_vs_gap_model_ci_low": 0.179188802969662,
+          "lift_vs_common_species": 0.05077842062976512,
+          "lift_vs_common_species_ci_low": 0.042997036237401476
+        },
+        "notes": []
+      },
+      "habitat_gate": {
+        "passed": true,
+        "reasons": [],
+        "metrics": {
+          "lift_vs_gap_model": 0.21324646170444195,
+          "lift_vs_gap_model_ci_low": 0.1986950800683731,
+          "lift_vs_learned_gbm": 0.019092221255486264,
+          "lift_vs_learned_gbm_ci_low": 0.01568807998396149
+        },
+        "notes": []
+      },
+      "seconds": 337.7,
+      "peak_memory_gb": 3.0,
+      "revisited": {
+        "pairs": 997014,
+        "cells": 2717,
+        "new_records": 17594,
+        "base_rate": 0.017646693025373767,
+        "scores": [
+          {
+            "scorer": "learned_gbm",
+            "auc": 0.7505345183772919,
+            "average_precision": 0.05152216664163226,
+            "precision_at_100": 0.19,
+            "precision_at_500": 0.156,
+            "precision_at_1000": 0.13
+          },
+          {
+            "scorer": "learned_logistic",
+            "auc": 0.7368039885197951,
+            "average_precision": 0.04886673901263169,
+            "precision_at_100": 0.11,
+            "precision_at_500": 0.112,
+            "precision_at_1000": 0.127
+          },
+          {
+            "scorer": "gap_model_by_class",
+            "auc": 0.5714027804644269,
+            "average_precision": 0.02800092233750417,
+            "precision_at_100": 0.09,
+            "precision_at_500": 0.096,
+            "precision_at_1000": 0.084
+          },
+          {
+            "scorer": "gap_model",
+            "auc": 0.5563802779283362,
+            "average_precision": 0.028641233372361914,
+            "precision_at_100": 0.11,
+            "precision_at_500": 0.094,
+            "precision_at_1000": 0.083
+          },
+          {
+            "scorer": "neighbours_only",
+            "auc": 0.6724031919984789,
+            "average_precision": 0.04133750544451188,
+            "precision_at_100": 0.11,
+            "precision_at_500": 0.112,
+            "precision_at_1000": 0.097
+          },
+          {
+            "scorer": "common_species",
+            "auc": 0.6997560977475268,
+            "average_precision": 0.03882685600578537,
+            "precision_at_100": 0.1,
+            "precision_at_500": 0.078,
+            "precision_at_1000": 0.068
+          },
+          {
+            "scorer": "least_surveyed",
+            "auc": 0.45225990633747004,
+            "average_precision": 0.01638417789492637,
+            "precision_at_100": 0.06,
+            "precision_at_500": 0.054,
+            "precision_at_1000": 0.043
+          },
+          {
+            "scorer": "random",
+            "auc": 0.5015678775833922,
+            "average_precision": 0.017941925576169023,
+            "precision_at_100": 0.02,
+            "precision_at_500": 0.026,
+            "precision_at_1000": 0.024
+          },
+          {
+            "scorer": "habitat_gbm",
+            "auc": 0.7639284585209676,
+            "average_precision": 0.05858384220875632,
+            "precision_at_100": 0.17,
+            "precision_at_500": 0.18,
+            "precision_at_1000": 0.156
+          },
+          {
+            "scorer": "habitat_sdm_gbm",
+            "auc": 0.7696267396327782,
+            "average_precision": 0.061819863130352405,
+            "precision_at_100": 0.24,
+            "precision_at_500": 0.176,
+            "precision_at_1000": 0.157
+          }
+        ]
+      }
+    },
+    {
+      "region": "us-nj",
+      "holdout_year": 2025,
+      "train_records": 608906,
+      "holdout_records": 124818,
+      "min_holdout_effort": 5,
+      "seed": 7,
+      "habitat_model": {
+        "inputs": [
+          "land_water",
+          "land_developed",
+          "land_barren",
+          "land_forest",
+          "land_shrub_grass",
+          "land_agriculture",
+          "land_wetland",
+          "land_diversity",
+          "elev_mean",
+          "elev_sd"
+        ],
+        "gbm_iterations": 300,
+        "seconds": 19.9
+      },
+      "habitat_sdm_model": {
+        "inputs": [
+          "land_water",
+          "land_developed",
+          "land_barren",
+          "land_forest",
+          "land_shrub_grass",
+          "land_agriculture",
+          "land_wetland",
+          "land_diversity",
+          "elev_mean",
+          "elev_sd",
+          "habitat_sdm_filled"
+        ],
+        "gbm_iterations": 300,
+        "species_model_seconds": 30.4,
+        "seconds": 51.6
+      },
+      "within_species_revisited": {
+        "scores": [
+          {
+            "scorer": "learned_gbm",
+            "species": 1211,
+            "mean_auc": 0.6599361790914382,
+            "median_auc": 0.653089307829916
+          },
+          {
+            "scorer": "habitat_gbm",
+            "species": 1211,
+            "mean_auc": 0.683059909256312,
+            "median_auc": 0.6749672346002621
+          },
+          {
+            "scorer": "habitat_sdm_gbm",
+            "species": 1211,
+            "mean_auc": 0.7134710522699718,
+            "median_auc": 0.712790907450839
+          },
+          {
+            "scorer": "habitat_sdm",
+            "species": 1183,
+            "mean_auc": 0.6218501465998902,
+            "median_auc": 0.6193132108486439
+          },
+          {
+            "scorer": "neighbours_only",
+            "species": 1211,
+            "mean_auc": 0.6260052536552646,
+            "median_auc": 0.6160812021096627
+          }
+        ],
+        "comparisons": [
+          {
+            "a": "habitat_gbm",
+            "b": "learned_gbm",
+            "species": 1211,
+            "auc_difference": 0.02312373016487388,
+            "ci95": [
+              0.019542204487409513,
+              0.026769724104829782
+            ],
+            "share_species_a_better": 0.6655656482246077
+          },
+          {
+            "a": "habitat_sdm_gbm",
+            "b": "learned_gbm",
+            "species": 1211,
+            "auc_difference": 0.0535348731785337,
+            "ci95": [
+              0.04898612560892701,
+              0.058245195605494335
+            ],
+            "share_species_a_better": 0.7630057803468208
+          },
+          {
+            "a": "habitat_sdm_gbm",
+            "b": "habitat_gbm",
+            "species": 1211,
+            "auc_difference": 0.03041114301365983,
+            "ci95": [
+              0.026782488890334074,
+              0.03407028367981321
+            ],
+            "share_species_a_better": 0.7018992568125516
+          }
+        ]
+      },
+      "comparisons_revisited": [
+        {
+          "a": "learned_gbm",
+          "b": "common_species",
+          "auc_difference": 0.04533100159135206,
+          "ci95": [
+            0.039050271147950344,
+            0.05125875162275406
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        },
+        {
+          "a": "learned_gbm",
+          "b": "gap_model",
+          "auc_difference": 0.2012010677713073,
+          "ci95": [
+            0.18825672509843816,
+            0.21376202004271827
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        },
+        {
+          "a": "learned_gbm",
+          "b": "learned_logistic",
+          "auc_difference": 0.0126193130396135,
+          "ci95": [
+            0.008871449836619472,
+            0.01550540870618733
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        },
+        {
+          "a": "habitat_gbm",
+          "b": "gap_model",
+          "auc_difference": 0.21448711161693335,
+          "ci95": [
+            0.20141237675160628,
+            0.2275053597500727
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        },
+        {
+          "a": "habitat_gbm",
+          "b": "learned_gbm",
+          "auc_difference": 0.013286043845626039,
+          "ci95": [
+            0.01024470788130838,
+            0.01623896649796619
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        },
+        {
+          "a": "habitat_gbm",
+          "b": "common_species",
+          "auc_difference": 0.0586170454369781,
+          "ci95": [
+            0.05166151444316658,
+            0.06484994829456847
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        },
+        {
+          "a": "habitat_sdm_gbm",
+          "b": "gap_model",
+          "auc_difference": 0.22712023607897291,
+          "ci95": [
+            0.2137465468831834,
+            0.23937506693599053
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        },
+        {
+          "a": "habitat_sdm_gbm",
+          "b": "learned_gbm",
+          "auc_difference": 0.025919168307665608,
+          "ci95": [
+            0.023218242823726754,
+            0.029172880734414708
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        },
+        {
+          "a": "habitat_sdm_gbm",
+          "b": "habitat_gbm",
+          "auc_difference": 0.012633124462039569,
+          "ci95": [
+            0.010638757413334643,
+            0.014747010264999472
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        }
+      ],
+      "promotion_gate": {
+        "passed": true,
+        "reasons": [],
+        "metrics": {
+          "lift_vs_gap_model": 0.2012010677713073,
+          "lift_vs_gap_model_ci_low": 0.18825672509843816,
+          "lift_vs_common_species": 0.04533100159135206,
+          "lift_vs_common_species_ci_low": 0.039050271147950344
+        },
+        "notes": []
+      },
+      "habitat_gate": {
+        "passed": true,
+        "reasons": [],
+        "metrics": {
+          "lift_vs_gap_model": 0.22712023607897291,
+          "lift_vs_gap_model_ci_low": 0.2137465468831834,
+          "lift_vs_learned_gbm": 0.025919168307665608,
+          "lift_vs_learned_gbm_ci_low": 0.023218242823726754
+        },
+        "notes": []
+      },
+      "seconds": 362.1,
+      "peak_memory_gb": 3.7,
+      "revisited": {
+        "pairs": 1257610,
+        "cells": 3125,
+        "new_records": 21156,
+        "base_rate": 0.016822385318182902,
+        "scores": [
+          {
+            "scorer": "learned_gbm",
+            "auc": 0.7616355041287793,
+            "average_precision": 0.05234323273663127,
+            "precision_at_100": 0.05,
+            "precision_at_500": 0.086,
+            "precision_at_1000": 0.098
+          },
+          {
+            "scorer": "learned_logistic",
+            "auc": 0.7490161910891658,
+            "average_precision": 0.05093921596241198,
+            "precision_at_100": 0.1,
+            "precision_at_500": 0.134,
+            "precision_at_1000": 0.128
+          },
+          {
+            "scorer": "gap_model_by_class",
+            "auc": 0.576256244630404,
+            "average_precision": 0.028621853508693562,
+            "precision_at_100": 0.13,
+            "precision_at_500": 0.114,
+            "precision_at_1000": 0.101
+          },
+          {
+            "scorer": "gap_model",
+            "auc": 0.560434436357472,
+            "average_precision": 0.02841664133325786,
+            "precision_at_100": 0.12,
+            "precision_at_500": 0.092,
+            "precision_at_1000": 0.09
+          },
+          {
+            "scorer": "neighbours_only",
+            "auc": 0.6745691200062941,
+            "average_precision": 0.041163571766564024,
+            "precision_at_100": 0.11,
+            "precision_at_500": 0.126,
+            "precision_at_1000": 0.106
+          },
+          {
+            "scorer": "common_species",
+            "auc": 0.7163045025374273,
+            "average_precision": 0.042148961065047716,
+            "precision_at_100": 0.18,
+            "precision_at_500": 0.112,
+            "precision_at_1000": 0.094
+          },
+          {
+            "scorer": "least_surveyed",
+            "auc": 0.457551755418613,
+            "average_precision": 0.015764528831819172,
+            "precision_at_100": 0.1,
+            "precision_at_500": 0.07,
+            "precision_at_1000": 0.054
+          },
+          {
+            "scorer": "random",
+            "auc": 0.5002417481943022,
+            "average_precision": 0.016877796045025466,
+            "precision_at_100": 0.02,
+            "precision_at_500": 0.016,
+            "precision_at_1000": 0.016
+          },
+          {
+            "scorer": "habitat_gbm",
+            "auc": 0.7749215479744054,
+            "average_precision": 0.060394369116728415,
+            "precision_at_100": 0.07,
+            "precision_at_500": 0.128,
+            "precision_at_1000": 0.148
+          },
+          {
+            "scorer": "habitat_sdm_gbm",
+            "auc": 0.787554672436445,
+            "average_precision": 0.06539313017190812,
+            "precision_at_100": 0.13,
+            "precision_at_500": 0.156,
+            "precision_at_1000": 0.16
+          }
+        ]
+      }
+    },
+    {
+      "region": "us-nj",
+      "holdout_year": 2026,
+      "train_records": 733724,
+      "holdout_records": 120948,
+      "min_holdout_effort": 5,
+      "seed": 7,
+      "habitat_model": {
+        "inputs": [
+          "land_water",
+          "land_developed",
+          "land_barren",
+          "land_forest",
+          "land_shrub_grass",
+          "land_agriculture",
+          "land_wetland",
+          "land_diversity",
+          "elev_mean",
+          "elev_sd"
+        ],
+        "gbm_iterations": 300,
+        "seconds": 21.3
+      },
+      "habitat_sdm_model": {
+        "inputs": [
+          "land_water",
+          "land_developed",
+          "land_barren",
+          "land_forest",
+          "land_shrub_grass",
+          "land_agriculture",
+          "land_wetland",
+          "land_diversity",
+          "elev_mean",
+          "elev_sd",
+          "habitat_sdm_filled"
+        ],
+        "gbm_iterations": 300,
+        "species_model_seconds": 31.6,
+        "seconds": 70.1
+      },
+      "within_species_revisited": {
+        "scores": [
+          {
+            "scorer": "learned_gbm",
+            "species": 1234,
+            "mean_auc": 0.6579505460277285,
+            "median_auc": 0.6516319598286812
+          },
+          {
+            "scorer": "habitat_gbm",
+            "species": 1234,
+            "mean_auc": 0.691225845062039,
+            "median_auc": 0.6825206793765957
+          },
+          {
+            "scorer": "habitat_sdm_gbm",
+            "species": 1234,
+            "mean_auc": 0.7166084712327502,
+            "median_auc": 0.7111233397944056
+          },
+          {
+            "scorer": "habitat_sdm",
+            "species": 1189,
+            "mean_auc": 0.6194100865536663,
+            "median_auc": 0.6190944881889764
+          },
+          {
+            "scorer": "neighbours_only",
+            "species": 1234,
+            "mean_auc": 0.618816861938581,
+            "median_auc": 0.6154118544345173
+          }
+        ],
+        "comparisons": [
+          {
+            "a": "habitat_gbm",
+            "b": "learned_gbm",
+            "species": 1234,
+            "auc_difference": 0.03327529903431048,
+            "ci95": [
+              0.028732525777414405,
+              0.037374750173193624
+            ],
+            "share_species_a_better": 0.692868719611021
+          },
+          {
+            "a": "habitat_sdm_gbm",
+            "b": "learned_gbm",
+            "species": 1234,
+            "auc_difference": 0.05865792520502172,
+            "ci95": [
+              0.05385683696678399,
+              0.06361386673462854
+            ],
+            "share_species_a_better": 0.7779578606158833
+          },
+          {
+            "a": "habitat_sdm_gbm",
+            "b": "habitat_gbm",
+            "species": 1234,
+            "auc_difference": 0.025382626170711246,
+            "ci95": [
+              0.021976100723327223,
+              0.029248922257306086
+            ],
+            "share_species_a_better": 0.6693679092382496
+          }
+        ]
+      },
+      "comparisons_revisited": [
+        {
+          "a": "learned_gbm",
+          "b": "common_species",
+          "auc_difference": 0.04364363060872434,
+          "ci95": [
+            0.03896115473357098,
+            0.0487750062672021
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        },
+        {
+          "a": "learned_gbm",
+          "b": "gap_model",
+          "auc_difference": 0.19929613346297959,
+          "ci95": [
+            0.18725842299895334,
+            0.20979704255405407
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        },
+        {
+          "a": "learned_gbm",
+          "b": "learned_logistic",
+          "auc_difference": 0.013590160528663353,
+          "ci95": [
+            0.010291331305689821,
+            0.016307412866793825
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        },
+        {
+          "a": "habitat_gbm",
+          "b": "gap_model",
+          "auc_difference": 0.21951903376654658,
+          "ci95": [
+            0.2075839630554721,
+            0.23079426150361726
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        },
+        {
+          "a": "habitat_gbm",
+          "b": "learned_gbm",
+          "auc_difference": 0.020222900303566993,
+          "ci95": [
+            0.01415087723566577,
+            0.026678232327448925
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        },
+        {
+          "a": "habitat_gbm",
+          "b": "common_species",
+          "auc_difference": 0.06386653091229133,
+          "ci95": [
+            0.05636320605632561,
+            0.07093892781259714
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        },
+        {
+          "a": "habitat_sdm_gbm",
+          "b": "gap_model",
+          "auc_difference": 0.22841134647607542,
+          "ci95": [
+            0.21582851825171512,
+            0.2392917713104109
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        },
+        {
+          "a": "habitat_sdm_gbm",
+          "b": "learned_gbm",
+          "auc_difference": 0.02911521301309583,
+          "ci95": [
+            0.023200940412670734,
+            0.03602912334555286
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        },
+        {
+          "a": "habitat_sdm_gbm",
+          "b": "habitat_gbm",
+          "auc_difference": 0.008892312709528838,
+          "ci95": [
+            0.006705611701877112,
+            0.010853952932643351
+          ],
+          "share_a_better": 1.0,
+          "resamples": 200
+        }
+      ],
+      "promotion_gate": {
+        "passed": true,
+        "reasons": [],
+        "metrics": {
+          "lift_vs_gap_model": 0.19929613346297959,
+          "lift_vs_gap_model_ci_low": 0.18725842299895334,
+          "lift_vs_common_species": 0.04364363060872434,
+          "lift_vs_common_species_ci_low": 0.03896115473357098
+        },
+        "notes": []
+      },
+      "habitat_gate": {
+        "passed": true,
+        "reasons": [],
+        "metrics": {
+          "lift_vs_gap_model": 0.22841134647607542,
+          "lift_vs_gap_model_ci_low": 0.21582851825171512,
+          "lift_vs_learned_gbm": 0.02911521301309583,
+          "lift_vs_learned_gbm_ci_low": 0.023200940412670734
+        },
+        "notes": []
+      },
+      "seconds": 501.7,
+      "peak_memory_gb": 3.8,
+      "revisited": {
+        "pairs": 1458780,
+        "cells": 3403,
+        "new_records": 22288,
+        "base_rate": 0.015278520407463771,
+        "scores": [
+          {
+            "scorer": "learned_gbm",
+            "auc": 0.7636286629790443,
+            "average_precision": 0.04913379479254962,
+            "precision_at_100": 0.08,
+            "precision_at_500": 0.102,
+            "precision_at_1000": 0.115
+          },
+          {
+            "scorer": "learned_logistic",
+            "auc": 0.750038502450381,
+            "average_precision": 0.047699371430434255,
+            "precision_at_100": 0.13,
+            "precision_at_500": 0.142,
+            "precision_at_1000": 0.122
+          },
+          {
+            "scorer": "gap_model_by_class",
+            "auc": 0.5767508588634941,
+            "average_precision": 0.02535873254839888,
+            "precision_at_100": 0.07,
+            "precision_at_500": 0.094,
+            "precision_at_1000": 0.072
+          },
+          {
+            "scorer": "gap_model",
+            "auc": 0.5643325295160647,
+            "average_precision": 0.026488067978556216,
+            "precision_at_100": 0.09,
+            "precision_at_500": 0.094,
+            "precision_at_1000": 0.098
+          },
+          {
+            "scorer": "neighbours_only",
+            "auc": 0.6793434581494803,
+            "average_precision": 0.038209685842057736,
+            "precision_at_100": 0.08,
+            "precision_at_500": 0.108,
+            "precision_at_1000": 0.097
+          },
+          {
+            "scorer": "common_species",
+            "auc": 0.71998503237032,
+            "average_precision": 0.03967321580156165,
+            "precision_at_100": 0.13,
+            "precision_at_500": 0.112,
+            "precision_at_1000": 0.095
+          },
+          {
+            "scorer": "least_surveyed",
+            "auc": 0.4634966629867863,
+            "average_precision": 0.014568498609319898,
+            "precision_at_100": 0.04,
+            "precision_at_500": 0.04,
+            "precision_at_1000": 0.039
+          },
+          {
+            "scorer": "random",
+            "auc": 0.5004922854906673,
+            "average_precision": 0.01529106256306772,
+            "precision_at_100": 0.03,
+            "precision_at_500": 0.02,
+            "precision_at_1000": 0.021
+          },
+          {
+            "scorer": "habitat_gbm",
+            "auc": 0.7838515632826113,
+            "average_precision": 0.0570494232260157,
+            "precision_at_100": 0.21,
+            "precision_at_500": 0.182,
+            "precision_at_1000": 0.166
+          },
+          {
+            "scorer": "habitat_sdm_gbm",
+            "auc": 0.7927438759921401,
+            "average_precision": 0.06097765790572426,
+            "precision_at_100": 0.12,
+            "precision_at_500": 0.174,
+            "precision_at_1000": 0.159
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -6,8 +6,11 @@ import pytest
 from gapquest_jobs.habitat import (
     HABITAT_FEATURES,
     Raster,
+    add_habitat_covariates,
     albers_conus,
     cell_points,
+    dominant_land,
+    habitat_notes,
     read_geotiff,
     region_cells,
     summarise,
@@ -89,3 +92,65 @@ def test_saved_habitat_files_are_complete():
             [f for f in HABITAT_FEATURES if f.startswith("land_") and f != "land_diversity"]
         )
         assert (shares.sum_horizontal() - 1).abs().max() < 0.01
+
+
+def _cells(rows):
+    """rows: (cx, cy, {group: share}) -> a habitat table."""
+    out = []
+    for cx, cy, shares in rows:
+        row = {f: 0.0 for f in HABITAT_FEATURES}
+        row.update({f"land_{g}": v for g, v in shares.items()}, cx=cx, cy=cy, elev_mean=10.0)
+        out.append(row)
+    return pl.DataFrame(out).with_columns(pl.col("cx", "cy").cast(pl.Int32))
+
+
+def test_covariates_fill_cells_without_habitat_with_the_mean():
+    habitat = _cells([(0, 0, {"forest": 1.0}), (1, 0, {"forest": 0.5})])
+    pairs = pl.DataFrame({"species_key": [1, 1], "cx": [0, 5], "cy": [0, 0]}).with_columns(
+        pl.col("cx", "cy").cast(pl.Int32)
+    )
+    out = add_habitat_covariates(pairs, habitat)
+    assert out.height == 2 and out["land_forest"].to_list() == [1.0, 0.75]
+    # Joining twice replaces the columns instead of failing.
+    assert add_habitat_covariates(out, habitat).columns == out.columns
+
+
+def test_dominant_land_needs_half_the_cell():
+    habitat = _cells([(0, 0, {"forest": 0.7, "wetland": 0.3}), (1, 0, {"forest": 0.4})])
+    assert dominant_land(habitat)["land"].to_list() == ["forest", None]
+
+
+def test_habitat_note_only_when_cell_and_species_agree(make_records):
+    # 30 forest cells (x 0-29) and 30 farmland cells (x 30-59) in one row.
+    habitat = _cells(
+        [(x, 0, {"forest": 0.9, "agriculture": 0.1}) for x in range(30)]
+        + [(x, 0, {"agriculture": 0.8, "forest": 0.2}) for x in range(30, 60)]
+    )
+    records = make_records(
+        [(1, x, 0, 1) for x in range(25)]  # species 1: forest cells only
+        + [(2, x, 0, 1) for x in range(0, 60, 2)]  # species 2: everywhere
+        + [(3, x, 0, 1) for x in range(5)]  # species 3: too few cells
+        + [(9, x, 0, 1) for x in range(60)]  # effort everywhere
+    )
+    pairs = pl.DataFrame(
+        {"species_key": [1, 1, 2, 3], "cx": [28, 40, 28, 28], "cy": [0, 0, 0, 0]}
+    ).with_columns(pl.col("cx", "cy").cast(pl.Int32))
+    out = habitat_notes(pairs, records, habitat, LAT0).sort("species_key", "cx")
+    assert out["habitat_note"].to_list() == [
+        "Good habitat: mostly forest, like most places it has been recorded",
+        None,  # farmland cell: not what species 1 is recorded in
+        None,  # species 2 is recorded in forest no more than records in general
+        None,  # species 3 has too few recorded cells to say
+    ]
+
+
+def test_habitat_note_never_praises_built_up_land(make_records):
+    habitat = _cells(
+        [(x, 0, {"developed": 0.9, "forest": 0.1}) for x in range(30)]
+        + [(x, 0, {"forest": 0.9, "developed": 0.1}) for x in range(30, 90)]
+    )
+    records = make_records([(1, x, 0, 1) for x in range(25)] + [(9, x, 0, 1) for x in range(90)])
+    pairs = pl.DataFrame({"species_key": [1], "cx": [10], "cy": [0]}).with_columns(
+        pl.col("cx", "cy").cast(pl.Int32)
+    )
+    assert habitat_notes(pairs, records, habitat, LAT0)["habitat_note"].to_list() == [None]

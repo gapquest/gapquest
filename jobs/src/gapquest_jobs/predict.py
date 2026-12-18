@@ -21,6 +21,13 @@ production:
    one (Maryland 2026). See `calibration.py` and docs/gap-scoring.md.
    Needs three years of records; with fewer, `p_find` is left uncalibrated.
 
+4. Habitat (optional): with a habitat table for the region (habitat.py), the model
+   can also take the cell's land cover and elevation, and each species' habitat
+   model score (sdm.py, `HABITAT_SPECIES_MODEL`), as inputs. The nightly job
+   serves that version only when it beats both the gap model and the model without
+   habitat on the hold-out test (promotion.py). A region without a habitat table
+   gets the model without habitat.
+
 The result, `p_find`, answers "if someone looks in this cell, will they record this
 species?". The app's value-of-information ranking turns it into a presence
 probability and an expected information gain (see `gapquest_ml.voi_ranking`).
@@ -39,6 +46,8 @@ from . import learned
 from .calibration import Calibrator, fit_calibrator, labelled_pairs
 from .evaluate import add_features
 from .gaps import GapParams
+from .habitat import HABITAT_FEATURES, add_habitat_covariates
+from .sdm import HABITAT_INPUTS, add_habitat
 
 log = logging.getLogger(__name__)
 
@@ -48,6 +57,10 @@ log = logging.getLogger(__name__)
 # trust; this is that list.
 # The map production serves; `calibration_report` compares all of them.
 SERVED_CALIBRATION = "platt"
+
+# With a habitat table, the served challenger also takes each species' habitat model
+# score (sdm.py) as an input. See "Habitat in the served model" in docs/gap-scoring.md.
+HABITAT_SPECIES_MODEL = True
 
 TRUSTED_TYPES = [
     "gapquest_jobs.predict.PFindEstimator",
@@ -60,8 +73,9 @@ TRUSTED_TYPES = [
 
 class PFindEstimator(ClassifierMixin, BaseEstimator):
     """The served model as one scikit-learn estimator: boosted trees, then the
-    calibration map. Input: the `learned.FEATURES` columns, with the taxon group
-    already coded by `groups` (unseen groups = -1). This is what MLflow stores."""
+    calibration map. Input: the model's feature columns (`PFindModel.inputs`: the
+    `learned` numeric features, then any habitat covariates, then the taxon group
+    already coded by `groups`, unseen groups = -1). This is what MLflow stores."""
 
     def __init__(self, gbm=None, calibrator: Calibrator | None = None, groups=None):
         self.gbm = gbm
@@ -82,6 +96,24 @@ class PFindEstimator(ClassifierMixin, BaseEstimator):
         return (self.predict_proba(x)[:, 1] >= 0.5).astype(int)
 
 
+def add_habitat_inputs(
+    pairs: pl.DataFrame,
+    records: pl.DataFrame,
+    habitat: pl.DataFrame | None,
+    species_model: bool,
+    lat0: float,
+    cell_km: float = 1.0,
+) -> pl.DataFrame:
+    """Add habitat inputs to `pairs`: nothing without `habitat`; else the cell's
+    covariates and, with `species_model`, each species' habitat score fitted on
+    `records`."""
+    if habitat is None:
+        return pairs
+    if species_model:
+        return add_habitat(pairs, records, habitat, lat0, cell_km)
+    return add_habitat_covariates(pairs, habitat)
+
+
 @dataclass
 class PFindModel:
     """A trained `p_find` model and what it was trained on."""
@@ -91,14 +123,29 @@ class PFindModel:
     label_year: int
     train_pairs: int
     train_positives: int
+    # Habitat table whose covariates the model takes as inputs (None: no habitat).
+    habitat: pl.DataFrame | None = None
+    # Also each species' habitat model score (sdm.py), fitted on the records given.
+    species_model: bool = False
 
     @property
     def estimator(self) -> PFindEstimator:
         return PFindEstimator(self.models.gbm, self.calibrator, self.models.groups)
 
+    @property
+    def inputs(self) -> tuple[str, ...]:
+        return self.models.features
+
+    def prepare(
+        self, pairs: pl.DataFrame, records: pl.DataFrame, lat0: float, cell_km: float = 1.0
+    ) -> pl.DataFrame:
+        """Add the habitat inputs the model uses (see `add_habitat_inputs`)."""
+        return add_habitat_inputs(pairs, records, self.habitat, self.species_model, lat0, cell_km)
+
     def features(self, pairs: pl.DataFrame) -> np.ndarray:
-        """Feature matrix for `pairs` (which must have the `add_features` columns)."""
-        return self.models.group_codes(pairs).select(learned.FEATURES).to_numpy().astype(float)
+        """Feature matrix for `pairs`, which must have the `add_features` columns and
+        the habitat inputs from `prepare`."""
+        return self.models.group_codes(pairs).select(self.inputs).to_numpy().astype(float)
 
     def predict(self, pairs: pl.DataFrame) -> np.ndarray:
         return self.estimator.predict_proba(self.features(pairs))[:, 1]
@@ -110,6 +157,9 @@ class PFindModel:
             "train_positives": self.train_positives,
             "gbm_iterations": int(self.models.gbm.n_iter_),
             "calibration": self.calibrator.method if self.calibrator else "none",
+            "habitat": self.habitat is not None,
+            "species_model": self.species_model,
+            "inputs": list(self.inputs),
         }
 
 
@@ -120,19 +170,32 @@ def train_p_find(
     min_label_effort: int = 5,
     seed: int = 7,
     calibration: str | None = SERVED_CALIBRATION,
+    habitat: pl.DataFrame | None = None,
+    species_model: bool = False,
 ) -> PFindModel | None:
     """Train on the latest year and calibrate with the previous model's errors on it.
-    Returns None if there is too little history."""
+    With `habitat`, the cell's habitat covariates are extra inputs, and with
+    `species_model` also each species' habitat model score (fitted, like the other
+    features, only on records before the label year). Returns None if there is too
+    little history."""
     params = params or GapParams()
+    species_model = species_model and habitat is not None
+    extra = () if habitat is None else HABITAT_INPUTS if species_model else HABITAT_FEATURES
+
+    def pairs_for(year: int) -> pl.DataFrame:
+        pairs = labelled_pairs(records, year, lat0, params, min_label_effort)
+        before = records.filter(pl.col("year") < year)
+        return add_habitat_inputs(pairs, before, habitat, species_model, lat0, params.cell_km)
+
     years = records["year"].drop_nulls().n_unique() if "year" in records.columns else 0
     if years < 2:
         log.warning("records span less than two years; skipping the learned model")
         return None
     label_year = int(records["year"].max())
 
-    train = labelled_pairs(records, label_year, lat0, params, min_label_effort)
+    train = pairs_for(label_year)
     try:
-        models = learned.fit(train, seed)
+        models = learned.fit(train, seed, extra)
     except ValueError as e:
         log.warning("skipping the learned model: %s", e)
         return None
@@ -146,16 +209,15 @@ def train_p_find(
     cal = None
     if calibration and years >= 3:
         try:
-            older = learned.fit(
-                labelled_pairs(records, label_year - 1, lat0, params, min_label_effort), seed
-            )
+            older = learned.fit(pairs_for(label_year - 1), seed, extra)
             scores = older.predict(train)["learned_gbm"].to_numpy()
             cal = fit_calibrator(scores, train["label"].to_numpy(), calibration)
             log.info("calibrated p_find (%s) on %d", calibration, label_year)
         except ValueError as e:
             log.warning("p_find left uncalibrated: %s", e)
 
-    return PFindModel(models, cal, label_year, train.height, int(train["label"].sum()))
+    positives = int(train["label"].sum())
+    return PFindModel(models, cal, label_year, train.height, positives, habitat, species_model)
 
 
 def predict_p_find(
@@ -167,15 +229,21 @@ def predict_p_find(
     seed: int = 7,
     calibration: str | None = SERVED_CALIBRATION,
     model: PFindModel | None = None,
+    habitat: pl.DataFrame | None = None,
 ) -> pl.DataFrame:
     """Add `p_find` to `gaps` (scored from all `records`). Trains a model unless one is
-    given. `p_find` is null if there is too little history to train on.
-    `calibration` is "platt", "centred", "isotonic" or None."""
+    given (with `habitat` inputs if a table is given). `p_find` is null if there is
+    too little history to train on. `calibration` is "platt", "centred", "isotonic"
+    or None."""
     params = params or GapParams()
-    model = model or train_p_find(records, lat0, params, min_label_effort, seed, calibration)
+    model = model or train_p_find(
+        records, lat0, params, min_label_effort, seed, calibration, habitat
+    )
     if model is None:
         return gaps.with_columns(pl.lit(None, dtype=pl.Float64).alias("p_find"))
-    current = add_features(gaps, records, lat0, params.cell_km)
+    current = model.prepare(
+        add_features(gaps, records, lat0, params.cell_km), records, lat0, params.cell_km
+    )
     return gaps.join(
         current.select("species_key", "cx", "cy").with_columns(
             pl.Series("p_find", model.predict(current))

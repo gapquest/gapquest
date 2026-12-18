@@ -27,6 +27,12 @@ export function whyLabel(q: Pick<Quest, "why" | "gap" | "taxon_group" | "p_find"
   }
 }
 
+/** The habitat reason under the main one, if the snapshot has one (older ones do not). */
+export function habitatLabel(note: string | null | undefined): string | null {
+  const text = note?.trim();
+  return text ? text : null;
+}
+
 /** Shown on a quest that people have searched without finding it. */
 export function missesLabel(misses: number | undefined): string | null {
   if (!misses) return null;

@@ -25,10 +25,17 @@ from .detectability import (
 from .evaluate import EvalConfig, add_features, evaluate, format_report
 from .gaps import GapParams, cell_summary, score_gaps
 from .gbif import fetch_region, fetch_vernacular_names
-from .habitat import HABITAT_DIR, HABITAT_FEATURES, build_habitat, habitat_path, load_habitat
+from .habitat import (
+    HABITAT_DIR,
+    HABITAT_FEATURES,
+    build_habitat,
+    habitat_notes,
+    habitat_path,
+    load_habitat,
+)
 from .inaturalist import update_grades
-from .predict import TRUSTED_TYPES, predict_p_find, train_p_find
-from .promotion import GateResult, promotion_gate
+from .predict import HABITAT_SPECIES_MODEL, TRUSTED_TYPES, predict_p_find, train_p_find
+from .promotion import GateResult, habitat_gate, promotion_gate
 from .quests import build_quests, write_outputs
 from .ranker import PARAMS as RANKER_PARAMS
 from .ranker import build_queries, format_ranker_test, ranker_test, train_ranker
@@ -76,7 +83,9 @@ def _write(report: dict | list, out: str | None) -> None:
         log.info("wrote %s", path)
 
 
-def _log_evaluation(t: Tracker, report: dict, gate: GateResult) -> None:
+def _log_evaluation(
+    t: Tracker, report: dict, gate: GateResult, hgate: GateResult | None = None
+) -> None:
     t.params({"holdout_year": report["holdout_year"], "seed": report["seed"]})
     t.params({"min_holdout_effort": report["min_holdout_effort"]})
     t.params(report["params"], "gap")
@@ -97,7 +106,24 @@ def _log_evaluation(t: Tracker, report: dict, gate: GateResult) -> None:
     )
     t.metrics(gate.metrics, "gate")
     t.tags({"gate": "pass" if gate.passed else "fail"})
+    _log_habitat(t, report, hgate)
     t.report(report, "report.json")
+
+
+def _log_habitat(t: Tracker, report: dict, hgate: GateResult | None) -> None:
+    """MLflow: the habitat challenger against the gap model and the model without
+    habitat, pooled and within species."""
+    if hgate is None:
+        return
+    t.metrics(hgate.metrics, "habitat_gate")
+    t.tags({"habitat_gate": "pass" if hgate.passed else "fail"})
+    within = report.get("within_species_revisited", {})
+    t.metrics({r["scorer"]: r["mean_auc"] for r in within.get("scores", [])}, "within_species")
+    for c in within.get("comparisons", []):
+        t.metrics(
+            {"auc": c["auc_difference"], "ci_low": c["ci95"][0], "ci_high": c["ci95"][1]},
+            f"within_species.diff.{c['a']}-{c['b']}",
+        )
 
 
 def nightly_ranker(records: pl.DataFrame, region, label_year: int, out_dir: Path, t: Tracker):
@@ -225,41 +251,16 @@ def refresh(args: argparse.Namespace) -> None:
             _outputs(s, {"rows": gaps.height})
         model_info = None
         model = None
+        habitat = None if args.no_habitat else load_habitat(region.slug)
+        if habitat is None:
+            log.info("no habitat table for %s: p_find without habitat inputs", region.slug)
         if not args.no_model:
             with t.span("train_p_find") as s:
                 model = train_p_find(records, lat0, params)
                 _outputs(s, model.summary() if model is not None else {"model": None})
         if model is not None:
-            # Promotion gate: re-run the hold-out test with the same recipe first.
-            with t.span("promotion_gate", {"holdout_year": model.label_year}) as s:
-                report = evaluate(
-                    records, lat0, EvalConfig(holdout_year=model.label_year, params=params)
-                )
-                gate = promotion_gate(report)
-                _outputs(s, gate.to_dict())
-            t.params(learned.GBM_PARAMS, "gbm")
-            t.params(model.summary(), "model")
-            t.metrics(gate.metrics, "gate")
-            t.metrics({"auc": report["revisited"]["scores"][0]["auc"]}, "holdout.learned_gbm")
-            t.tags({"gate": "pass" if gate.passed else "fail"})
-            model_info = {**model.summary(), "gate": gate.to_dict()}
-            for note in gate.notes:
-                log.info("promotion gate note: %s", note)
-            if gate.passed:
-                log.info("promotion gate passed: %s", gate.metrics)
-                example = model.features(add_features(gaps.head(5), records, lat0, params.cell_km))
-                version = t.model(
-                    model.estimator,
-                    "p_find",
-                    input_example=example,
-                    registered_name=f"gapquest-p-find-{region.slug}",
-                    alias="champion",
-                    trusted_types=TRUSTED_TYPES,
-                )
-                model_info |= {"mlflow_run_id": t.run_id, "registry_version": version}
-            else:
-                log.warning("promotion gate failed, using the gap score: %s", gate.reasons)
-                model = None
+            model, model_info = _gate_p_find(model, records, region, params, habitat, gaps, t)
+        notes = habitat if model is not None and model.habitat is not None else None
         if model:
             with t.span("predict_p_find") as s:
                 gaps = predict_p_find(gaps, records, lat0, params, model=model)
@@ -279,6 +280,10 @@ def refresh(args: argparse.Namespace) -> None:
             t.metrics(search, "search_reports")
             log.info("targeted-search detectability: %s", search)
             t.params(det_summary, "detect")
+        if notes is not None:
+            with t.span("habitat_notes") as s:
+                gaps = habitat_notes(gaps, records, notes, lat0, params.cell_km)
+                _outputs(s, {"pairs_with_note": gaps["habitat_note"].drop_nulls().len()})
         with t.span("build_quests", {"limit": args.limit}) as s:
             cells = cell_summary(records, gaps, lat0, params.cell_km)
             quests = build_quests(gaps, records, region, limit=args.limit)
@@ -314,6 +319,7 @@ def refresh(args: argparse.Namespace) -> None:
                 "records": records.height,
                 "quests": quests.height,
                 "quests_with_p_find": quests["p_find"].drop_nulls().len(),
+                "quests_with_habitat_note": quests["habitat_note"].drop_nulls().len(),
             }
         )
         log.info("wrote %d quests to %s", quests.height, out)
@@ -326,6 +332,77 @@ def refresh(args: argparse.Namespace) -> None:
             (out_dir / "ranker.json").unlink()
             log.info("removed stale %s", out_dir / "ranker.json")
         _outputs(root, {"quests": quests.height, "p_find": model is not None})
+
+
+def _gate_p_find(model, records, region, params, habitat, gaps, t: Tracker):
+    """Run the promotion gates on the latest label year and return the model to serve
+    (or None: quests fall back to the gap score) and its summary for quests.json.
+
+    Champion: `model`, trained without habitat. Challenger (when `habitat` is given):
+    the same recipe with habitat inputs (and, with `HABITAT_SPECIES_MODEL`, each
+    species' habitat model score). Both are tested on the same hold-out pairs; the
+    challenger is trained for serving only if it beats the gap model and the
+    champion (`promotion.habitat_gate`). Both comparisons go to MLflow."""
+    lat0 = region.center[0]
+    sdm = HABITAT_SPECIES_MODEL and habitat is not None
+    candidate = "habitat_sdm_gbm" if sdm else "habitat_gbm"
+    with t.span("promotion_gate", {"holdout_year": model.label_year}) as s:
+        start = time.monotonic()
+        cfg = EvalConfig(holdout_year=model.label_year, params=params)
+        report = evaluate(records, lat0, cfg, habitat, habitat_sdm=sdm)
+        gate = promotion_gate(report)
+        hgate = habitat_gate(report, candidate) if habitat is not None else None
+        seconds = time.monotonic() - start
+        _outputs(s, {"gate": gate.to_dict(), "habitat_gate": hgate and hgate.to_dict()})
+    t.params(learned.GBM_PARAMS, "gbm")
+    t.metrics(gate.metrics, "gate")
+    t.metrics({"gate_seconds": seconds})
+    scores = {r["scorer"]: r["auc"] for r in report["revisited"]["scores"]}
+    t.metrics({"auc": scores["learned_gbm"]}, "holdout.learned_gbm")
+    t.tags({"gate": "pass" if gate.passed else "fail"})
+    if hgate is not None:
+        for name in (n for n in scores if n.startswith("habitat")):
+            t.metrics({"auc": scores[name]}, f"holdout.{name}")
+        t.params({"habitat_candidate": candidate})
+        _log_habitat(t, report, hgate)
+    for name, g in (("promotion gate", gate), ("habitat gate", hgate)):
+        for note in g.notes if g else []:
+            log.info("%s note: %s", name, note)
+
+    served_gate = gate
+    if hgate is not None and hgate.passed:
+        log.info("habitat gate passed: %s", hgate.metrics)
+        with t.span("train_p_find_habitat") as s:
+            challenger = train_p_find(records, lat0, params, habitat=habitat, species_model=sdm)
+            _outputs(s, challenger.summary() if challenger is not None else {"model": None})
+        if challenger is not None:
+            model, served_gate = challenger, hgate
+    elif hgate is not None:
+        log.info("habitat gate failed, keeping the model without habitat: %s", hgate.reasons)
+    t.params(model.summary(), "model")
+    if not served_gate.passed:
+        log.warning("promotion gate failed, using the gap score: %s", gate.reasons)
+        t.tags({"p_find": "none"})
+        return None, {
+            **model.summary(),
+            "gate": gate.to_dict(),
+            "habitat_gate": hgate and hgate.to_dict(),
+        }
+
+    log.info("promotion gate passed: %s", served_gate.metrics)
+    t.tags({"p_find": "habitat" if model.habitat is not None else "learned"})
+    info = {**model.summary(), "gate": gate.to_dict(), "habitat_gate": hgate and hgate.to_dict()}
+    head = add_features(gaps.head(5), records, lat0, params.cell_km)
+    example = model.features(model.prepare(head, records, lat0, params.cell_km))
+    version = t.model(
+        model.estimator,
+        "p_find",
+        input_example=example,
+        registered_name=f"gapquest-p-find-{region.slug}",
+        alias="champion",
+        trusted_types=TRUSTED_TYPES,
+    )
+    return model, info | {"mlflow_run_id": t.run_id, "registry_version": version}
 
 
 def _outputs(span, outputs: dict) -> None:
@@ -353,23 +430,36 @@ def run_evaluate(args: argparse.Namespace) -> None:
     region = get_region(args.region)
     records, path = _records(args, region)
     year = args.holdout_year or int(records["year"].max())
-    cfg = EvalConfig(holdout_year=year, min_holdout_effort=args.min_holdout_effort)
+    cfg = EvalConfig(
+        holdout_year=year, min_holdout_effort=args.min_holdout_effort, bootstrap=args.bootstrap
+    )
+    habitat = load_habitat(region.slug) if args.habitat or args.habitat_sdm else None
+    if (args.habitat or args.habitat_sdm) and habitat is None:
+        log.warning("no %s: testing without habitat", habitat_path(region.slug))
     t = args.tracker
     with t.run(
         f"gapquest/{region.slug}/evaluate", f"holdout-{year}", _data_tags(region, path, records)
     ):
+        start = time.monotonic()
         report = {
             "region": region.slug,
             "records_file": path.name,
-            **evaluate(records, region.center[0], cfg),
+            **evaluate(records, region.center[0], cfg, habitat, args.habitat_sdm),
         }
+        report["seconds"] = round(time.monotonic() - start, 1)
         gate = promotion_gate(report)
         report["promotion_gate"] = gate.to_dict()
-        _log_evaluation(t, report, gate)
+        hgate = habitat_gate(report, "habitat_sdm_gbm" if args.habitat_sdm else "habitat_gbm")
+        if hgate is not None:
+            report["habitat_gate"] = hgate.to_dict()
+        _log_evaluation(t, report, gate, hgate)
     print(format_report(report))
-    print(f"Promotion gate: {'PASS' if gate.passed else 'FAIL'} {'; '.join(gate.reasons)}")
-    for note in gate.notes:
-        print(f"  note: {note}")
+    for name, g in (("Promotion gate", gate), ("Habitat gate", hgate)):
+        if g is None:
+            continue
+        print(f"{name}: {'PASS' if g.passed else 'FAIL'} {'; '.join(g.reasons)}")
+        for note in g.notes:
+            print(f"  note: {note}")
     _write(report, args.out)
 
 
@@ -685,6 +775,11 @@ def main(argv: list[str] | None = None) -> None:
         "--no-model", action="store_true", help="skip the learned p_find model (gap score only)"
     )
     r.add_argument(
+        "--no-habitat",
+        action="store_true",
+        help="do not test or serve habitat inputs even if data/habitat/<region>.parquet exists",
+    )
+    r.add_argument(
         "--no-ranker",
         action="store_true",
         help="skip the learned ranker's gate and training (no ranker.json)",
@@ -706,6 +801,17 @@ def main(argv: list[str] | None = None) -> None:
     )
     e.add_argument("--holdout-year", type=int, help="year to hide (default: latest year)")
     e.add_argument("--min-holdout-effort", type=int, default=5)
+    e.add_argument(
+        "--habitat",
+        action="store_true",
+        help="also test the learned model with habitat inputs (data/habitat/<region>.parquet)",
+    )
+    e.add_argument(
+        "--habitat-sdm",
+        action="store_true",
+        help="like --habitat, plus a variant with each species' habitat model score",
+    )
+    e.add_argument("--bootstrap", type=int, default=200, help="bootstrap resamples")
     e.add_argument("--out", help="write the full report as JSON here")
     e.set_defaults(func=run_evaluate)
     c = sub.add_parser(

@@ -5,7 +5,7 @@ from gapquest_jobs.quests import build_quests
 from gapquest_jobs.regions import get_region
 
 from .conftest import LAT0
-from .test_evaluate import _records
+from .test_evaluate import _habitat_for, _records
 
 
 def test_predict_p_find_and_voi_quests():
@@ -44,3 +44,19 @@ def test_compare_rankers_reports_both():
     assert set(report["rankers"]) == {"weighted", "voi_fixed", "voi"}
     for r in report["rankers"].values():
         assert r["users_with_quests"] > 0 and 0 <= r["hit_rate"] <= 1
+
+
+def test_p_find_with_habitat_inputs():
+    from gapquest_jobs.evaluate import add_features
+    from gapquest_jobs.predict import train_p_find
+
+    records = _records()
+    habitat = _habitat_for(records)
+    model = train_p_find(records, LAT0, min_label_effort=1, habitat=habitat)
+    assert model.summary()["habitat"] and "land_wetland" in model.inputs
+    gaps = score_gaps(records, LAT0)
+    # Cells missing from the habitat table still get a prediction (regional mean).
+    some = model.prepare(add_features(gaps, records, LAT0, 1.0), records, LAT0)
+    assert model.features(some).shape == (some.height, len(model.inputs))
+    out = predict_p_find(gaps, records, LAT0, model=model)
+    assert out["p_find"].null_count() == 0 and out["p_find"].is_between(0, 1).all()

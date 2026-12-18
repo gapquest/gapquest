@@ -45,8 +45,7 @@ from .evaluate import (
     per_species_compare,
     roc_auc,
 )
-from .habitat import HABITAT_FEATURES
-from .sdm import add_habitat_sdm
+from .sdm import HABITAT_INPUTS, add_habitat
 
 BLOCK_KM = (1.0, 5.0, 10.0, 25.0)  # 1 km = random cross-validation (control)
 FOLDS = 5
@@ -62,7 +61,6 @@ SCORERS = (
 # With habitat (habitat.py): the learned model with habitat inputs, and the
 # habitat-only species model (sdm.py).
 HABITAT_SCORERS = ("habitat_gbm", "habitat_gbm_blocked", "habitat_logistic_blocked", "habitat_sdm")
-HABITAT_INPUTS = (*HABITAT_FEATURES, "habitat_sdm_filled")
 # Judged within species: can it tell *where* a species will be newly recorded?
 PER_SPECIES = (
     "learned_gbm_blocked",
@@ -128,23 +126,6 @@ def blocked_predictions(
         models = learned.fit(train_pairs.filter(pl.col("fold") != f), seed, extra)
         out.append(_predict(models, test, prefix, "_blocked"))
     return test_pairs.join(pl.concat(out), on=KEYS, how="left")
-
-
-def add_habitat(
-    pairs: pl.DataFrame, train: pl.DataFrame, habitat: pl.DataFrame, lat0: float, cell_km: float
-) -> pl.DataFrame:
-    """Join habitat covariates (cells without them get the regional mean) and each
-    species' habitat suitability from records in `train`."""
-    means = habitat.select(HABITAT_FEATURES).mean().row(0, named=True)
-    pairs = pairs.join(habitat.select("cx", "cy", *HABITAT_FEATURES), on=["cx", "cy"], how="left")
-    pairs = pairs.with_columns(pl.col(f).fill_null(means[f]) for f in HABITAT_FEATURES)
-    pairs = add_habitat_sdm(pairs, train, habitat, lat0, cell_km)
-    fill = pairs["habitat_sdm"].mean()
-    return pairs.with_columns(
-        pl.col("habitat_sdm")
-        .fill_null(fill if fill is not None else 0.0)
-        .alias("habitat_sdm_filled")
-    )
 
 
 def _compare(df: pl.DataFrame, a: str, b: str, by_block: bool, cfg: EvalConfig) -> dict:

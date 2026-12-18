@@ -3,6 +3,7 @@ import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
 import {
   directionsUrl,
   formatDistance,
+  habitatLabel,
   holdersLabel,
   missesLabel,
   questTitle,
@@ -25,6 +26,7 @@ interface Props {
 export function QuestCard({ quest, selected, onPress, onReported, onDirections }: Props) {
   const searched = missesLabel(quest.misses);
   const others = holdersLabel(quest.holders);
+  const habitat = habitatLabel(quest.habitat_note);
   return (
     <Pressable
       onPress={onPress}
@@ -55,6 +57,7 @@ export function QuestCard({ quest, selected, onPress, onReported, onDirections }
           {whyLabel(quest)}
         </Text>
       </View>
+      {habitat ? <Text style={styles.habitat}>{habitat}</Text> : null}
       {searched ? <Text style={styles.searched}>{searched}</Text> : null}
       {others ? <Text style={styles.searched}>{others}</Text> : null}
       {selected ? (
@@ -108,4 +111,5 @@ const styles = StyleSheet.create({
   dot: { color: colors.muted },
   link: { color: colors.amber, marginTop: 10, fontSize: 13, fontWeight: "600" },
   searched: { color: colors.amber, fontSize: 12, marginTop: 8 },
+  habitat: { color: colors.muted, fontSize: 12, marginTop: 8 },
 });

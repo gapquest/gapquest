@@ -68,6 +68,9 @@ class Quest(BaseModel):
     region_records: int | None
     points: int
     gbif_url: str
+    # A plain habitat reason, e.g. "Good habitat: mostly forest, like most places it
+    # has been recorded". Null unless the served model uses habitat and it is true.
+    habitat_note: str | None = None
 
 
 class RankedQuest(Quest):
