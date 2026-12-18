@@ -23,9 +23,11 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.preprocessing import StandardScaler
 
 from .grid import add_cells
-from .habitat import HABITAT_FEATURES
+from .habitat import HABITAT_FEATURES, add_habitat_covariates
 
 MIN_PRESENCE_CELLS = 20  # fewer and the species gets no model (score null)
+# Inputs of the learned model with habitat and the species model's score.
+HABITAT_INPUTS = (*HABITAT_FEATURES, "habitat_sdm_filled")
 
 
 def _design(h: pl.DataFrame) -> np.ndarray:
@@ -48,6 +50,8 @@ def add_habitat_sdm(
     rec = add_cells(train.select("species_key", "lat", "lon"), lat0, cell_km)
     surveyed = rec.select("cx", "cy").unique().join(habitat, on=["cx", "cy"], how="inner")
     background = surveyed.sort("cx", "cy").with_row_index("row")
+    if background.is_empty():  # no recorded cell has habitat data: no species model
+        return pairs.with_columns(pl.lit(None, dtype=pl.Float64).alias("habitat_sdm"))
     scaler = StandardScaler().fit(_design(background))
     x_bg = scaler.transform(_design(background))
 
@@ -96,4 +100,19 @@ def add_habitat_sdm(
         scores.with_columns(pl.col("species_key").cast(pairs.schema["species_key"])),
         on=["species_key", "cx", "cy"],
         how="left",
+    )
+
+
+def add_habitat(
+    pairs: pl.DataFrame, train: pl.DataFrame, habitat: pl.DataFrame, lat0: float, cell_km: float
+) -> pl.DataFrame:
+    """Join habitat covariates (cells without them get the regional mean) and each
+    species' habitat suitability from records in `train` (`habitat_sdm`, and
+    `habitat_sdm_filled` with the mean where a species has no model)."""
+    pairs = add_habitat_sdm(add_habitat_covariates(pairs, habitat), train, habitat, lat0, cell_km)
+    fill = pairs["habitat_sdm"].mean()
+    return pairs.with_columns(
+        pl.col("habitat_sdm")
+        .fill_null(fill if fill is not None else 0.0)
+        .alias("habitat_sdm_filled")
     )

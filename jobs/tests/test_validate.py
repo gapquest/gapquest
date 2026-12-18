@@ -108,6 +108,9 @@ def test_load_rows_carry_cell_and_geography():
     )
     (row,) = quest_rows([quest], run_id=9)
     assert row[0] == "us-nj:-3:12:7" and row[-1] == 9
+    # With the habitat_note column (after its migration), the note comes last.
+    (with_note,) = quest_rows([{**quest, "habitat_note": "Good habitat"}], 9, notes=True)
+    assert with_note[:-1] == row and with_note[-1] == "Good habitat"
     assert row[6] == "SRID=4326;POINT(-74.2 40.1)"
     assert (row[12], row[13]) == (-3, 12)
     cells = pl.DataFrame(

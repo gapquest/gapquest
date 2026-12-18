@@ -139,7 +139,9 @@ flowchart TB
    only for installs in the "on" arm of the `coordination-2027` experiment.
 6. **Diversify and explore.** Greedy selection avoids five quests in one cell; one slot
    in ten is chosen by Thompson sampling to learn new tastes.
-7. **Explain.** Every quest keeps a one-word `why` shown in the app.
+7. **Explain.** Every quest keeps a one-word `why` shown in the app. When the served
+   model uses habitat, a quest may also carry a short `habitat_note` that says which
+   habitat the cell and the species' records share.
 8. **Learn.** Every outcome is logged. Finds and non-finds update the gap model
    overnight; completions retrain the personal models weekly.
 
@@ -227,6 +229,9 @@ flowchart TB
   required (the backtest showed that requiring it would have served the weaker gap
   model in 2021–2023). Otherwise quests fall back to the gap score and the API to
   the weighted ranker. This runs with or without `--track`.
+  With a habitat table for the region, the same test also trains a challenger with
+  habitat inputs. It is served only if it beats both the gap model and the model
+  without habitat; MLflow logs both comparisons and which model was served.
 * `gapquest-jobs backtest` repeats all offline tests for every hidden year from
   2021 to 2026 and counts in how many years each claim held. It runs per region;
   New Jersey and Massachusetts are compared claim by claim in
@@ -236,8 +241,13 @@ flowchart TB
   ([results](gap-scoring.md#spatial-block-cross-validation-20242026)).
 * Habitat covariates per 1 km cell (NLCD land cover, 3DEP elevation) in
   `data/habitat/`, built by `gapquest-jobs habitat`, and a per-species habitat model
-  (`sdm.py`). Used in offline tests so far, not yet in the nightly `p_find`
-  ([results](gap-scoring.md#habitat-covariates-20242026)).
+  (`sdm.py`). The nightly `p_find` model takes both as inputs when the region has a
+  habitat file and the habitat version passes its gate; a region without one gets
+  the model without habitat
+  ([results](gap-scoring.md#habitat-in-the-served-p_find-model-20242026)). Quests
+  from the habitat model can carry a plain `habitat_note` ("Good habitat: mostly
+  forest, like most places it has been recorded"), shown in the app under the main
+  reason and set only when it is true for the cell and the species.
 * `gapquest-jobs snapshot` reads GBIF's monthly snapshot on AWS with DuckDB: every
   region in one pass, no cap per year, with the snapshot's DOI. Species are mapped to
   GBIF Backbone keys by name. Used for the offline evaluation on all records

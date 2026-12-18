@@ -73,7 +73,13 @@ def _point(lat: float, lon: float) -> str:
     return f"SRID=4326;POINT({lon} {lat})"
 
 
-def quest_rows(quests: list[dict], run_id: int) -> list[tuple]:
+# Added by migration 20261219000000; loaded only when the database has it, so the
+# nightly load keeps working before the migration is applied.
+NOTE_COLUMN = "habitat_note"
+
+
+def quest_rows(quests: list[dict], run_id: int, notes: bool = False) -> list[tuple]:
+    """COPY rows in `QUEST_COLUMNS` order, then `habitat_note` if `notes`."""
     rows = []
     for q in quests:
         _, cx, cy, _ = q["id"].split(":")
@@ -98,8 +104,20 @@ def quest_rows(quests: list[dict], run_id: int) -> list[tuple]:
                 q.get("info_gain"),
                 run_id,
             )
+            + ((q.get(NOTE_COLUMN),) if notes else ())
         )
     return rows
+
+
+def _has_column(db, table: str, column: str) -> bool:
+    return (
+        db.execute(
+            "select 1 from information_schema.columns "
+            "where table_schema = 'public' and table_name = %s and column_name = %s",
+            (table, column),
+        ).fetchone()
+        is not None
+    )
 
 
 def cell_rows(cells: pl.DataFrame, region: str, run_id: int) -> list[tuple]:
@@ -170,9 +188,11 @@ def load_snapshot(snapshot_dir: Path, url: str | None = None) -> LoadResult:
         ).fetchone()[0]
         db.execute("delete from public.quests where region = %s", (slug,))
         db.execute("delete from public.cells where region = %s", (slug,))
+        notes = _has_column(db, "quests", NOTE_COLUMN)
+        columns = QUEST_COLUMNS + ((NOTE_COLUMN,) if notes else ())
         with db.cursor() as cur:
-            with cur.copy(f"copy public.quests ({', '.join(QUEST_COLUMNS)}) from stdin") as cp:
-                for row in quest_rows(quests, run_id):
+            with cur.copy(f"copy public.quests ({', '.join(columns)}) from stdin") as cp:
+                for row in quest_rows(quests, run_id, notes):
                     cp.write_row(row)
             if cells.height:
                 with cur.copy(f"copy public.cells ({', '.join(CELL_COLUMNS)}) from stdin") as cp:

@@ -30,6 +30,9 @@ SLUG = "zz-qa"
 BBOX = [10.0, 10.0, 10.5, 10.5]
 
 
+NOTE = "Good habitat: mostly forest, like most places it has been recorded"
+
+
 def _snapshot(tmp_path, generated_at, n=6, far=True):
     quests = [
         {
@@ -49,6 +52,7 @@ def _snapshot(tmp_path, generated_at, n=6, far=True):
             "effort": 2.0,
             "region_records": 30,
             "points": 10 + 10 * i,
+            "habitat_note": None if i else NOTE,
         }
         for i in range(n)
     ]
@@ -284,6 +288,12 @@ def test_find_completed_with_inaturalist_on_postgres(client, pool):
     update_grades(URL, fetch=lambda ids: {987654321: "research"} if 987654321 in ids else {})
     mine = load_reports(URL).filter(id=found["id"]).row(0, named=True)
     assert mine["inat_quality_grade"] == "research"
+
+
+def test_habitat_note_is_loaded_and_served(client):
+    body = client.get("/v1/quests", params={"lat": 10.2, "lon": 10.2, "ranker": "voi"}).json()
+    notes = {q["species_key"]: q["habitat_note"] for q in body["quests"]}
+    assert notes[100] == NOTE and all(notes[k] is None for k in notes if k != 100)
 
 
 def test_learned_ranker_loaded_with_the_run_is_served(tmp_path, pool, client):

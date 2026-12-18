@@ -86,3 +86,38 @@ def test_paired_bootstrap_detects_a_clear_winner():
     pairs = pl.DataFrame(rows, schema=["cx", "cy", "label", "good", "noise"], orient="row")
     out = paired_bootstrap(pairs, "good", "noise", n=50)
     assert out["auc_difference"] > 0.3 and out["ci95"][0] > 0 and out["share_a_better"] == 1.0
+
+
+def _habitat_for(records):
+    """Habitat that tracks the synthetic species: odd species' cells look wetter."""
+    from gapquest_jobs.grid import add_cells
+    from gapquest_jobs.habitat import HABITAT_FEATURES
+
+    cells = (
+        add_cells(records, LAT0, 1.0)
+        .group_by("cx", "cy")
+        .agg((pl.col("species_key") % 2).mean().alias("odd"))
+    )
+    return cells.with_columns(
+        pl.col("odd").alias("land_wetland"),
+        (1 - pl.col("odd")).alias("land_forest"),
+        *[
+            pl.lit(0.0).alias(f)
+            for f in HABITAT_FEATURES
+            if f not in ("land_wetland", "land_forest")
+        ],
+    ).drop("odd")
+
+
+def test_evaluate_with_habitat_adds_the_challenger_and_its_comparisons():
+    records = _records()
+    cfg = EvalConfig(holdout_year=2022, min_holdout_effort=1, ks=(10,), bootstrap=10)
+    report = evaluate(records, LAT0, cfg, habitat=_habitat_for(records), habitat_sdm=True)
+    scorers = [r["scorer"] for r in report["revisited"]["scores"]]
+    assert scorers == [*SCORERS, "habitat_gbm", "habitat_sdm_gbm"]
+    pairs = {(c["a"], c["b"]) for c in report["comparisons_revisited"]}
+    assert {("habitat_gbm", "gap_model"), ("habitat_gbm", "learned_gbm")} <= pairs
+    assert ("habitat_sdm_gbm", "habitat_gbm") in pairs
+    assert "land_forest" in report["habitat_model"]["inputs"]
+    within = report["within_species_revisited"]
+    assert {r["scorer"] for r in within["scores"]} >= {"learned_gbm", "habitat_gbm"}

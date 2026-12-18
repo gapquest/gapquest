@@ -34,7 +34,7 @@ import httpx
 import numpy as np
 import polars as pl
 
-from .grid import KM_PER_DEG_LAT, km_per_deg_lon
+from .grid import KM_PER_DEG_LAT, add_cells, km_per_deg_lon
 from .regions import Region
 
 log = logging.getLogger(__name__)
@@ -287,3 +287,116 @@ def habitat_path(region_slug: str, root: Path = HABITAT_DIR) -> Path:
 def load_habitat(region_slug: str, root: Path = HABITAT_DIR) -> pl.DataFrame | None:
     path = habitat_path(region_slug, root)
     return pl.read_parquet(path) if path.exists() else None
+
+
+def add_habitat_covariates(pairs: pl.DataFrame, habitat: pl.DataFrame) -> pl.DataFrame:
+    """Join the habitat covariates to (species, cell) pairs. Cells without habitat data
+    (open sea, outside the habitat table) get the regional mean, so no pair is lost."""
+    means = habitat.select(HABITAT_FEATURES).mean().row(0, named=True)
+    pairs = pairs.drop([f for f in HABITAT_FEATURES if f in pairs.columns])
+    pairs = pairs.join(habitat.select("cx", "cy", *HABITAT_FEATURES), on=["cx", "cy"], how="left")
+    return pairs.with_columns(pl.col(f).fill_null(means[f]) for f in HABITAT_FEATURES)
+
+
+# --- A plain habitat reason for a quest --------------------------------------
+
+LAND_NAMES = {
+    "water": "open water",
+    "developed": "built-up land",
+    "barren": "bare ground",
+    "forest": "forest",
+    "shrub_grass": "shrub and grassland",
+    "agriculture": "farmland",
+    "wetland": "wetland",
+}
+NOTE_MIN_SHARE = 0.5  # "mostly": the group covers at least half of the cell
+NOTE_MIN_CELLS = 20  # recorded cells a species needs before we say what it likes
+NOTE_LIFT = 1.25  # the species is found there more often than records in general
+# Never called "good habitat": records pile up in towns because people live there, so
+# a species "mostly recorded on built-up land" says more about recorders than habitat.
+NOTE_SKIP = ("developed",)
+
+
+def dominant_land(habitat: pl.DataFrame, min_share: float = NOTE_MIN_SHARE) -> pl.DataFrame:
+    """`cx`, `cy`, `land`: the land group covering at least `min_share` of each cell
+    (null when no group does)."""
+    groups = list(LAND_GROUPS)
+    shares = pl.concat_list([pl.col(f"land_{g}").fill_null(0.0) for g in groups])
+    return habitat.select(
+        "cx",
+        "cy",
+        pl.when(shares.list.max() >= min_share)
+        .then(shares.list.arg_max().replace_strict(dict(enumerate(groups)), return_dtype=pl.Utf8))
+        .otherwise(None)
+        .alias("land"),
+    )
+
+
+def habitat_notes(
+    pairs: pl.DataFrame,
+    records: pl.DataFrame,
+    habitat: pl.DataFrame,
+    lat0: float,
+    cell_km: float = 1.0,
+    min_cells: int = NOTE_MIN_CELLS,
+    lift: float = NOTE_LIFT,
+) -> pl.DataFrame:
+    """Add `habitat_note` to (species, cell) pairs: a short, checkable reason such as
+    "Good habitat: mostly forest, like most places it has been recorded".
+
+    It is set only when all of these hold, and is null otherwise:
+
+    * one land group covers at least half of the quest's cell;
+    * the species has records in at least `min_cells` cells with habitat data, and at
+      least half of those cells are mostly that same land group;
+    * that share is at least `lift` times the share among all recorded cells, so the
+      note says something about this species, not about where people record anything;
+    * the group is not built-up land (`NOTE_SKIP`).
+    """
+    land = dominant_land(habitat)
+    rec = add_cells(records.select("species_key", "lat", "lon"), lat0, cell_km)
+    cells = rec.select("species_key", "cx", "cy").unique().join(land, on=["cx", "cy"])
+    background = (
+        cells.select("cx", "cy", "land")
+        .unique()
+        .group_by("land")
+        .len()
+        .with_columns((pl.col("len") / pl.col("len").sum()).alias("background"))
+        .drop("len")
+        .drop_nulls("land")
+    )
+    liked = (
+        cells.with_columns(pl.len().over("species_key").alias("n"))
+        .filter(pl.col("n") >= min_cells)
+        .drop_nulls("land")
+        .group_by("species_key", "land")
+        .agg((pl.len() / pl.col("n").first()).alias("share"))
+        .join(background, on="land")
+        .filter(
+            (pl.col("share") >= NOTE_MIN_SHARE)
+            & (pl.col("share") >= lift * pl.col("background"))
+            & ~pl.col("land").is_in(NOTE_SKIP)
+        )
+        .select("species_key", "land")
+    )
+    names = pl.col("land").replace_strict(LAND_NAMES, return_dtype=pl.Utf8)
+    notes = (
+        pairs.select("species_key", "cx", "cy")
+        .unique()
+        .join(land, on=["cx", "cy"])
+        .join(
+            liked.with_columns(pl.col("species_key").cast(pairs.schema["species_key"])),
+            on=["species_key", "land"],
+        )
+        .select(
+            "species_key",
+            "cx",
+            "cy",
+            pl.format(
+                "Good habitat: mostly {}, like most places it has been recorded", names
+            ).alias("habitat_note"),
+        )
+    )
+    return pairs.drop("habitat_note", strict=False).join(
+        notes, on=["species_key", "cx", "cy"], how="left"
+    )

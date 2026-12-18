@@ -13,6 +13,12 @@ app cannot serve it, so failing to beat it is no reason to fall back to somethin
 worse. The backtest showed why this matters: from 2021 to 2023 the learned model
 tied species commonness yet beat the gap model by 0.08 to 0.12 AUC; requiring both
 would have served the weaker model in those years.
+
+Habitat challenger: when the region has a habitat table, the same report also holds
+the learned model with habitat inputs (`habitat_gbm`). `habitat_gate` requires it to
+beat both the gap model (the fallback) and the learned model without habitat (the
+current production recipe), on the same hold-out pairs. Only then is it served; if
+it fails, the model without habitat is served if it passed its own gate.
 """
 
 from __future__ import annotations
@@ -21,6 +27,8 @@ from dataclasses import dataclass, field
 
 REQUIRED = ("gap_model",)
 REFERENCES = ("common_species",)
+HABITAT_CANDIDATE = "habitat_gbm"
+HABITAT_REQUIRED = ("gap_model", "learned_gbm")
 
 
 @dataclass
@@ -66,3 +74,13 @@ def promotion_gate(
             )
             (reasons if b in required else notes).append(text)
     return GateResult(passed=not reasons, reasons=reasons, metrics=metrics, notes=notes)
+
+
+def habitat_gate(
+    report: dict, candidate: str = HABITAT_CANDIDATE, min_lift: float = 0.0
+) -> GateResult | None:
+    """Gate of a habitat challenger (`habitat_gbm`, or `habitat_sdm_gbm` with the
+    species model's score); None when the report has no such model."""
+    if not any(c.get("a") == candidate for c in report.get("comparisons_revisited", [])):
+        return None
+    return promotion_gate(report, candidate, HABITAT_REQUIRED, REFERENCES, min_lift)

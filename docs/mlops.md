@@ -58,6 +58,26 @@ runner). The region's map has 18,619 cells with records instead of 6,904, so eac
 load into Supabase is about 2.7 times larger; quests stay at 3,000. The records file
 is about 23 MB per region in the Actions cache.
 
+**Habitat challenger.** When `data/habitat/<region>.parquet` exists, the refresh's
+promotion test also trains the `p_find` model with habitat inputs (the cell's land
+cover and elevation, and each species' habitat model score). Each refresh run logs:
+
+| What | MLflow name |
+|---|---|
+| Gate of the model without habitat against the gap model | tag `gate`, metrics `gate.*` |
+| Gate of the habitat model against the gap model and the model without habitat | tag `habitat_gate`, metrics `habitat_gate.lift_vs_gap_model`, `habitat_gate.lift_vs_learned_gbm` (and `_ci_low`) |
+| Hold-out AUC of each version | `holdout.learned_gbm.auc`, `holdout.habitat_gbm.auc`, `holdout.habitat_sdm_gbm.auc` |
+| AUC within species, and the habitat − no-habitat difference | `within_species.*` |
+| Which model was served | tag `p_find`: `habitat`, `learned` or `none`; param `model.inputs` |
+
+The registered `gapquest-p-find-<region>` model takes 19 inputs when the habitat
+version is served (8 without). A region without a habitat file is unchanged.
+Habitat makes the refresh slower and larger: on New Jersey with all records, 251
+seconds and 7.1 GB peak memory instead of 107 seconds and 4.8 GB (15-core laptop,
+without common names or the learned ranker). Massachusetts was not measured with
+habitat; watch the runner's memory on the first nightly runs. `refresh
+--no-habitat` switches it off.
+
 Tracking is on only when the two storage key secrets are set. If MLflow is not
 ready (for example, the `mlflow` database is missing), `mlflow-init` fails, GitHub emails the
 owner, and quests still refresh without tracking.

@@ -746,9 +746,9 @@ dealt among revisited cells only here; a different random deal moves AUC by abou
   for years before anyone records it there. The test labels still come from where
   people chose to look.
 
-**What is not done yet.** Climate (PRISM moved its download service), finer habitat
-classes, and serving: the nightly `p_find` model still uses no habitat. Adding it
-must pass the promotion gate like any model change.
+**What is not done yet.** Climate (PRISM moved its download service) and finer habitat
+classes. Serving habitat in the nightly `p_find` model is described in
+[Habitat in the served `p_find` model](#habitat-in-the-served-p_find-model-20242026).
 
 ## More data: the uncapped GBIF snapshot (2024–2026)
 
@@ -862,8 +862,101 @@ uncapped; difference with 95% interval over species):
   keep growing as late records reach GBIF.
 * Cost: the full grid took 28 minutes and 4.5 GB of memory for New Jersey, 65 minutes
   and 6.5 GB for Massachusetts, and 47 minutes and 5.0 GB for Maryland, on a laptop.
-* These runs were not logged in MLflow; no served model changes here. Serving the
-  snapshot and habitat in nightly training must still pass the promotion gate.
+* These runs were not logged in MLflow; no served model changes here. Habitat in
+  nightly training, behind the promotion gate, is described in the next section.
+
+## Habitat in the served `p_find` model (2024–2026)
+
+**Question.** The tests above show that habitat helps the learned model. Should the
+nightly `p_find` model use it, and is the habitat species model's score
+([`sdm.py`](../jobs/src/gapquest_jobs/sdm.py)) worth adding as an input, now that it no
+longer beats neighbouring records on its own?
+
+**Method.** The nightly promotion test itself (`gapquest-jobs evaluate --habitat-sdm`):
+train on year Y−1, test on new records in year Y, cells revisited with 5+ records,
+all GBIF records 2017–2026 (snapshot of 1 December 2026,
+https://doi.org/10.15468/dl.kbnnz3). Three versions of the learned model, trained and
+tested on exactly the same pairs:
+
+* **learned**: the model served until now (no habitat);
+* **+ habitat**: plus the 10 habitat covariates of the cell (land cover shares,
+  habitat diversity, elevation mean and spread);
+* **+ habitat + species model**: plus each species' habitat model score in the cell,
+  fitted only on records before the label year, like every other input.
+
+Intervals are 95% over 200 resamples of cells (pooled) or 1,000 of species (within
+species). Results:
+[habitat-p-find-uncapped-us-ma-us-md-us-nj-2024-2026.json](results/habitat-p-find-uncapped-us-ma-us-md-us-nj-2024-2026.json).
+
+| Region, year | Pooled AUC: learned / + habitat / + species model | + habitat − learned | + species model − + habitat | + species model − learned (gate) | Within species: learned / + habitat / + species model | + species model − + habitat, within species |
+| --- | --- | --- | --- | --- | --- | --- |
+| New Jersey 2024 | 0.751 / 0.764 / 0.770 | **+0.013 (+0.011 to +0.016)** | **+0.006 (+0.003 to +0.008)** | **+0.019 (+0.016 to +0.022)** | 0.652 / 0.676 / 0.694 | **+0.018 (+0.014 to +0.021)** |
+| New Jersey 2025 | 0.762 / 0.775 / 0.788 | **+0.013 (+0.010 to +0.016)** | **+0.013 (+0.011 to +0.015)** | **+0.026 (+0.023 to +0.029)** | 0.660 / 0.683 / 0.713 | **+0.030 (+0.027 to +0.034)** |
+| New Jersey 2026 | 0.764 / 0.784 / 0.793 | **+0.020 (+0.014 to +0.027)** | **+0.009 (+0.007 to +0.011)** | **+0.029 (+0.023 to +0.036)** | 0.658 / 0.691 / 0.717 | **+0.025 (+0.022 to +0.029)** |
+| Massachusetts 2024 | 0.768 / 0.784 / 0.793 | **+0.015 (+0.012 to +0.019)** | **+0.009 (+0.007 to +0.011)** | **+0.024 (+0.021 to +0.028)** | 0.687 / 0.713 / 0.740 | **+0.027 (+0.025 to +0.030)** |
+| Massachusetts 2025 | 0.776 / 0.787 / 0.800 | **+0.011 (+0.009 to +0.013)** | **+0.013 (+0.011 to +0.014)** | **+0.024 (+0.022 to +0.026)** | 0.687 / 0.708 / 0.735 | **+0.026 (+0.024 to +0.029)** |
+| Massachusetts 2026 | 0.785 / 0.798 / 0.812 | **+0.013 (+0.011 to +0.014)** | **+0.015 (+0.013 to +0.016)** | **+0.027 (+0.025 to +0.029)** | 0.688 / 0.713 / 0.741 | **+0.028 (+0.026 to +0.031)** |
+| Maryland 2024 | 0.761 / 0.772 / 0.782 | **+0.011 (+0.009 to +0.013)** | **+0.010 (+0.009 to +0.012)** | **+0.022 (+0.020 to +0.024)** | 0.678 / 0.697 / 0.718 | **+0.021 (+0.018 to +0.023)** |
+| Maryland 2025 | 0.772 / 0.782 / 0.791 | **+0.010 (+0.008 to +0.011)** | **+0.009 (+0.007 to +0.010)** | **+0.019 (+0.017 to +0.021)** | 0.684 / 0.703 / 0.722 | **+0.020 (+0.017 to +0.022)** |
+| Maryland 2026 | 0.779 / 0.790 / 0.800 | **+0.011 (+0.009 to +0.013)** | **+0.010 (+0.009 to +0.011)** | **+0.021 (+0.019 to +0.023)** | 0.678 / 0.700 / 0.723 | **+0.023 (+0.021 to +0.026)** |
+
+**What it shows**
+
+* **Habitat helps in every region-year**, by +0.010 to +0.020 pooled AUC and +0.019
+  to +0.033 within species, every interval above zero. This repeats the spatial test
+  above on the nightly job's own test.
+* **The species model's score is worth keeping as an input.** On top of the habitat
+  covariates it adds +0.006 to +0.015 pooled AUC and +0.018 to +0.030 within species,
+  every interval above zero. Together, habitat adds +0.019 to +0.029 pooled AUC over
+  the model served until now (the habitat gate's test), with every interval above
+  zero, so the habitat version passes its gate in all 9 region-years. On its own the species model is still weak: within
+  species it scores 0.60–0.64, a little above neighbouring records in Massachusetts
+  and below them in Maryland and New Jersey 2024 and 2025. But the learned model
+  can combine it with the neighbour, effort and commonness signals, which a single
+  covariate table cannot express per species.
+* **The habitat version beats the hand-built gap model** by +0.21 to +0.25 AUC.
+
+**What it costs.** Fitting the species models took 20–48 seconds per test year in
+these runs (three ran at once on a 15-core laptop). A full nightly `refresh` on New
+Jersey with all records (854,672, without common names or the learned ranker, alone
+on the same laptop) took 107 seconds and 4.8 GB of peak memory without habitat, and
+251 seconds and 7.1 GB with it: the habitat gate trains two more models, the
+served model is trained again with habitat, and every current gap gets a species
+model score. Massachusetts, the largest region, was not measured with habitat; it
+already needed 8.3 GB without it ([mlops.md](mlops.md)), so the nightly job on
+GitHub's 16 GB runners should be watched for memory.
+
+**In production** ([`cli.py`](../jobs/src/gapquest_jobs/cli.py) `_gate_p_find`,
+[`promotion.py`](../jobs/src/gapquest_jobs/promotion.py)). When
+`data/habitat/<region>.parquet` exists, the nightly promotion test trains all three
+versions. The habitat version (with the species model score) is served only if its
+AUC beats both the gap model (the fallback) and the model without habitat (the
+current production recipe), each with the lower end of the 95% interval above zero.
+If it fails, the model without habitat is served if it passed its own gate; if that
+fails too, quests use the gap score. A region without a habitat file gets the model
+without habitat, as before. Both gates, the pooled and within-species comparisons,
+and which model was served (tag `p_find`: `habitat`, `learned` or `none`) are logged
+in MLflow.
+
+**Habitat reason on the quest.** When the served model uses habitat, a quest can carry
+a short `habitat_note`, for example "Good habitat: mostly forest, like most places it
+has been recorded". It is set only when all three are true: one land group covers at
+least half of the quest's cell; at least half of the species' recorded cells (it
+needs 20 or more) are mostly that same group; and that share is at least 1.25 times
+the share among all recorded cells, so the note is about this species, not about
+where people record anything. Built-up land never gets a note: in a first New Jersey
+run, 625 of 786 notes said "mostly built-up land", which mostly shows that people
+record near where they live. Otherwise the note is null. It describes the evidence;
+it does not claim the species is there.
+
+**Limits**
+
+* Intervals resample cells, not 10 km blocks, so they are narrower than the spatial
+  test's; the spatial test above found the habitat gain holds on unseen blocks too.
+* The labels still come from where people chose to look.
+* The learned ranker (`ranker.py`) and the calibration and backtest reports still use
+  the model without habitat.
+* Climate is not included yet.
 
 ## Further evaluation
 

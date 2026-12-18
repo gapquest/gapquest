@@ -80,3 +80,11 @@ def test_per_species_auc_needs_enough_new_records():
         }
     )
     assert per_species_auc(pairs, "s")["species"] == 0  # 2 new records < 3
+
+
+def test_sdm_without_any_overlap_gives_null_scores():
+    habitat = _habitat()
+    records = _records(habitat).with_columns(pl.col("lat") + 5.0)  # far from every cell
+    pairs = habitat.select("cx", "cy").with_columns(pl.lit(1).alias("species_key"))
+    out = add_habitat_sdm(pairs, records, habitat, LAT0)
+    assert out.height == pairs.height and out["habitat_sdm"].null_count() == out.height

@@ -112,7 +112,11 @@ def build_quests(
     with the highest expected information gain per visit, and points follow that
     gain. Without it, they are the pairs with the highest gap score, as before.
     Either way, `balance` shares the slots among taxon groups (`select_quests`).
+    A `habitat_note` column in `gaps` (habitat.habitat_notes) is kept; without it
+    every quest's note is null.
     """
+    if "habitat_note" not in gaps.columns:
+        gaps = gaps.with_columns(pl.lit(None, dtype=pl.Utf8).alias("habitat_note"))
     species = records.group_by("species_key").agg(
         pl.col("scientific_name").drop_nulls().first(),
         pl.col("kingdom").drop_nulls().first(),
@@ -182,6 +186,7 @@ def build_quests(
         "effort",
         "region_records",
         "points",
+        "habitat_note",
     )
 
 

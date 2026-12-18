@@ -15,7 +15,7 @@ from gapquest_jobs.tracking import (
     versions_to_prune,
 )
 
-from .test_evaluate import _records
+from .test_evaluate import _habitat_for, _records
 
 
 def test_names_and_flatten():
@@ -118,6 +118,57 @@ def test_passing_gate_registers_a_loadable_champion(tmp_path, monkeypatch):
     est = mlflow.sklearn.load_model("models:/gapquest-p-find-us-nj@champion")
     p = est.predict_proba([[0.5, 0.1, 1.0, 0.2, 3.0, 2.0, 2.0, 0.0]])[:, 1]
     assert 0.0 <= p[0] <= 1.0
+
+
+def test_refresh_serves_the_habitat_model_only_through_its_gate(tmp_path, monkeypatch):
+    mlflow = pytest.importorskip("mlflow")
+    import gapquest_jobs.cli as cli
+    from gapquest_jobs.promotion import GateResult
+
+    uri = f"sqlite:///{tmp_path / 'mlflow.db'}"
+    monkeypatch.setenv("MLFLOW_TRACKING_URI", uri)
+    monkeypatch.chdir(tmp_path)  # data/habitat/us-nj.parquet below is this test's own
+    records = _records().with_columns(
+        pl.lit("Animalia").alias("kingdom"),
+        pl.format("Species {}", "species_key").alias("scientific_name"),
+    )
+    path = tmp_path / "records.parquet"
+    records.write_parquet(path)
+    (tmp_path / "data" / "habitat").mkdir(parents=True)
+    _habitat_for(records).write_parquet(tmp_path / "data" / "habitat" / "us-nj.parquet")
+    calls = []
+
+    def gate(report, candidate="habitat_gbm"):
+        calls.append(candidate)
+        return GateResult(True, [], {"lift_vs_learned_gbm": 0.01})
+
+    monkeypatch.setattr(cli, "promotion_gate", lambda report: GateResult(True, [], {"x": 1.0}))
+    monkeypatch.setattr(cli, "habitat_gate", gate)
+    args = ["refresh", "--skip-checks", "--track", "--records", str(path), "--out", "out"]
+    main(args)
+
+    payload = json.loads((tmp_path / "out" / "us-nj" / "quests.json").read_text())
+    model = payload["model"]
+    assert calls == ["habitat_sdm_gbm"] and model["habitat"] and model["species_model"]
+    assert "land_forest" in model["inputs"] and "habitat_sdm_filled" in model["inputs"]
+    assert all("habitat_note" in q for q in payload["quests"])
+    client = mlflow.MlflowClient(tracking_uri=uri)
+    (run,) = client.search_runs(
+        [client.get_experiment_by_name("gapquest/us-nj/refresh").experiment_id]
+    )
+    assert run.data.tags["p_find"] == "habitat" and run.data.tags["habitat_gate"] == "pass"
+    assert "holdout.habitat_sdm_gbm.auc" in run.data.metrics
+    mlflow.set_tracking_uri(uri)
+    est = mlflow.sklearn.load_model("models:/gapquest-p-find-us-nj@champion")
+    p = est.predict_proba([[0.5] * len(model["inputs"])])[:, 1]
+    assert 0.0 <= p[0] <= 1.0
+
+    # Without a habitat table (a new region), the same run serves the plain model.
+    (tmp_path / "data" / "habitat" / "us-nj.parquet").unlink()
+    calls.clear()
+    main(args)
+    model = json.loads((tmp_path / "out" / "us-nj" / "quests.json").read_text())["model"]
+    assert calls == [] and not model["habitat"] and model["habitat_gate"] is None
 
 
 def _v(version, day, aliases=()):

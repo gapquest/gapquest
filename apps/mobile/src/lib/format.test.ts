@@ -2,7 +2,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { formatDistance, groupsOf, holdersLabel, missesLabel, questTitle, whyLabel } from "./format.ts";
+import {
+  formatDistance,
+  groupsOf,
+  habitatLabel,
+  holdersLabel,
+  missesLabel,
+  questTitle,
+  whyLabel,
+} from "./format.ts";
 
 test("questTitle prefers the common name", () => {
   assert.equal(questTitle({ common_name: "Wood Frog", scientific_name: "Lithobates sylvaticus" }), "Wood Frog");
@@ -41,4 +49,12 @@ test("holdersLabel", () => {
   assert.equal(holdersLabel(0), null);
   assert.equal(holdersLabel(1), "1 other person is on this quest");
   assert.equal(holdersLabel(3), "3 others are on this quest");
+});
+
+test("habitatLabel shows a note and hides missing or empty ones", () => {
+  const note = "Good habitat: mostly forest, like most places it has been recorded";
+  assert.equal(habitatLabel(note), note);
+  assert.equal(habitatLabel(null), null);
+  assert.equal(habitatLabel(undefined), null);
+  assert.equal(habitatLabel("  "), null);
 });

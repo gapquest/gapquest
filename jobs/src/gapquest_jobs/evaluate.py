@@ -30,6 +30,7 @@ the per-class model does not score (no records of that class in the cell) get 0.
 
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass, field, replace
 
 import numpy as np
@@ -227,9 +228,11 @@ def paired_bootstrap(
     }
 
 
-def score_table(pairs: pl.DataFrame, ks: tuple[int, ...]) -> list[dict]:
+def score_table(
+    pairs: pl.DataFrame, ks: tuple[int, ...], scorers: tuple[str, ...] = SCORERS
+) -> list[dict]:
     rows = []
-    for name in SCORERS:
+    for name in scorers:
         row = {
             "scorer": name,
             "auc": roc_auc(pairs[name], pairs["label"]),
@@ -261,28 +264,105 @@ def build_pairs(records: pl.DataFrame, lat0: float, label_year: int, cfg: EvalCo
     )
 
 
-def evaluate(records: pl.DataFrame, lat0: float, cfg: EvalConfig) -> dict:
+KEYS = ["species_key", "cx", "cy"]
+
+
+def _habitat_model(
+    pairs: pl.DataFrame, train_pairs: pl.DataFrame, extra: tuple[str, ...], name: str, seed: int
+) -> tuple[pl.DataFrame, learned.LearnedGapModels]:
+    """Train the learned model with `extra` inputs and add its score to `pairs` as
+    `name`."""
+    models = learned.fit(train_pairs, seed, extra)
+    cols = [c for c in (*models.numeric, "group") if c not in KEYS]
+    scored = models.predict(pairs.select(*KEYS, *cols)).select(
+        *KEYS, pl.col("learned_gbm").alias(name)
+    )
+    return pairs.join(scored, on=KEYS, how="left"), models
+
+
+def evaluate(
+    records: pl.DataFrame,
+    lat0: float,
+    cfg: EvalConfig,
+    habitat: pl.DataFrame | None = None,
+    habitat_sdm: bool = False,
+) -> dict:
     """Fit on years before `cfg.holdout_year`, test on that year. The learned models
-    train on the year before (features before Y-1, labels in Y-1)."""
+    train on the year before (features before Y-1, labels in Y-1).
+
+    With a `habitat` table (habitat.py), the learned model is also trained with the
+    habitat covariates as extra inputs (`habitat_gbm`) and compared with the gap
+    model and with the learned model without habitat: the nightly job serves it only
+    if it beats both (see promotion.py). With `habitat_sdm`, a third variant also gets
+    each species' habitat model score (`habitat_sdm_gbm`, sdm.py), to measure whether
+    that score is worth its cost."""
     pairs, train, holdout = build_pairs(records, lat0, cfg.holdout_year, cfg)
-    train_pairs, _, _ = build_pairs(records, lat0, cfg.holdout_year - 1, cfg)
+    train_pairs, older, _ = build_pairs(records, lat0, cfg.holdout_year - 1, cfg)
     train_pairs = train_pairs.filter(pl.col("holdout_effort") >= cfg.min_holdout_effort)
 
     models = learned.fit(train_pairs, cfg.seed)
     pairs = models.predict(pairs)
     revisited = pairs.filter(pl.col("holdout_effort") >= cfg.min_holdout_effort)
+    scorers = SCORERS
+    extra_report: dict = {}
+    comparisons = [("learned_gbm", other) for other in ("common_species", "gap_model")]
+    comparisons.append(("learned_gbm", "learned_logistic"))
+    if habitat is not None:
+        from .habitat import HABITAT_FEATURES, add_habitat_covariates
 
-    def summary(df: pl.DataFrame) -> dict:
+        start = time.monotonic()
+        # Habitat models score the revisited pairs only: the gate uses nothing else,
+        # and all pairs (several million with full GBIF data) would double memory.
+        revisited = add_habitat_covariates(revisited, habitat)
+        train_pairs = add_habitat_covariates(train_pairs, habitat)
+        revisited, hmodels = _habitat_model(
+            revisited, train_pairs, HABITAT_FEATURES, "habitat_gbm", cfg.seed
+        )
+        scorers = (*scorers, "habitat_gbm")
+        comparisons += [
+            ("habitat_gbm", "gap_model"),
+            ("habitat_gbm", "learned_gbm"),
+            ("habitat_gbm", "common_species"),
+        ]
+        extra_report["habitat_model"] = {
+            "inputs": list(HABITAT_FEATURES),
+            "gbm_iterations": int(hmodels.gbm.n_iter_),
+            "seconds": round(time.monotonic() - start, 1),
+        }
+        if habitat_sdm:
+            from .sdm import HABITAT_INPUTS, add_habitat
+
+            start = time.monotonic()
+            revisited = add_habitat(revisited, train, habitat, lat0, cfg.params.cell_km)
+            train_pairs = add_habitat(train_pairs, older, habitat, lat0, cfg.params.cell_km)
+            sdm_seconds = time.monotonic() - start
+            revisited, smodels = _habitat_model(
+                revisited, train_pairs, HABITAT_INPUTS, "habitat_sdm_gbm", cfg.seed
+            )
+            scorers = (*scorers, "habitat_sdm_gbm")
+            comparisons += [
+                ("habitat_sdm_gbm", "gap_model"),
+                ("habitat_sdm_gbm", "learned_gbm"),
+                ("habitat_sdm_gbm", "habitat_gbm"),
+            ]
+            extra_report["habitat_sdm_model"] = {
+                "inputs": list(HABITAT_INPUTS),
+                "gbm_iterations": int(smodels.gbm.n_iter_),
+                "species_model_seconds": round(sdm_seconds, 1),
+                "seconds": round(time.monotonic() - start, 1),
+            }
+
+    def summary(df: pl.DataFrame, scorers: tuple[str, ...]) -> dict:
         positives = int(df["label"].sum())
         return {
             "pairs": df.height,
             "cells": df.select("cx", "cy").unique().height,
             "new_records": positives,
             "base_rate": positives / df.height if df.height else float("nan"),
-            "scores": score_table(df, cfg.ks),
+            "scores": score_table(df, cfg.ks, scorers),
         }
 
-    return {
+    report = {
         "holdout_year": cfg.holdout_year,
         "train_records": train.height,
         "holdout_records": holdout.height,
@@ -298,13 +378,26 @@ def evaluate(records: pl.DataFrame, lat0: float, cfg: EvalConfig) -> dict:
             "gbm_iterations": int(models.gbm.n_iter_),
             "feature_importance": learned.feature_importance(models, revisited, cfg.seed),
         },
-        "revisited": summary(revisited),
-        "all": summary(pairs),
+        **extra_report,
+        "revisited": summary(revisited, scorers),
+        "all": summary(pairs, SCORERS),
         "comparisons_revisited": [
-            paired_bootstrap(revisited, "learned_gbm", other, cfg.bootstrap, cfg.seed)
-            for other in ("common_species", "gap_model", "learned_logistic")
+            paired_bootstrap(revisited, a, b, cfg.bootstrap, cfg.seed) for a, b in comparisons
         ],
     }
+    if habitat is not None:
+        within = ["learned_gbm", "habitat_gbm", "neighbours_only"]
+        within_pairs = [("habitat_gbm", "learned_gbm")]
+        if habitat_sdm:
+            within[2:2] = ["habitat_sdm_gbm", "habitat_sdm"]
+            within_pairs += [("habitat_sdm_gbm", "learned_gbm"), ("habitat_sdm_gbm", "habitat_gbm")]
+        report["within_species_revisited"] = {
+            "scores": [per_species_auc(revisited, s) for s in within],
+            "comparisons": [
+                per_species_compare(revisited, a, b, seed=cfg.seed) for a, b in within_pairs
+            ],
+        }
+    return report
 
 
 def format_report(report: dict) -> str:
@@ -338,6 +431,21 @@ def format_report(report: dict) -> str:
             f"  {c['a']} - {c['b']:<18}{c['auc_difference']:>+8.3f}  "
             f"[{c['ci95'][0]:+.3f}, {c['ci95'][1]:+.3f}]  better in {c['share_a_better']:.0%}"
             for c in comps
+        ]
+    within = report.get("within_species_revisited")
+    if within:
+        lines += [
+            "",
+            "Within species, revisited cells (mean AUC over species with 3+ new records):",
+        ]
+        lines += [
+            f"  {r['scorer']:<20}{r['mean_auc']:>7.3f}  ({r['species']} species)"
+            for r in within["scores"]
+        ]
+        lines += [
+            f"  {c['a']} - {c['b']:<18}{c['auc_difference']:>+8.3f}  "
+            f"[{c['ci95'][0]:+.3f}, {c['ci95'][1]:+.3f}], {c['species']} species"
+            for c in within["comparisons"]
         ]
     m = report.get("learned_model")
     if m:

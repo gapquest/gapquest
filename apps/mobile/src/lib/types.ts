@@ -21,6 +21,9 @@ export interface Quest {
   region_records: number | null;
   points: number;
   gbif_url: string;
+  /** A plain habitat reason ("Good habitat: mostly forest, like most places it has
+   *  been recorded"); null or missing unless the served model uses habitat. */
+  habitat_note?: string | null;
   distance_km: number;
   score: number;
   why: "value" | "near" | "taste" | "rare";
