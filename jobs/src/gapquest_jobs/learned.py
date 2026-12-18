@@ -54,14 +54,14 @@ GBM_PARAMS = {
 }
 
 # Share of "not found" training pairs kept when training for production (see
-# `sample_negatives`). All new records (positives) are kept. About 1.5% of training
-# pairs are positives (New Jersey 2026: 22,288 of 1,458,780), so a quarter of the
-# rest still leaves about 15 negatives per positive. Picked on the hold-out test
+# `sample_negatives`). 1.0 keeps them all: sampling is off. On the hold-out test
 # (`gapquest-jobs negative-sampling`, docs/gap-scoring.md, "Sampling the training
-# pairs"): the smallest share tested whose AUC fell by less than 0.005 and whose
-# Brier score rose by less than 1% in all nine region-years (2024-2026, three
-# states). At 0.1 the Brier score was 0.5-2.1% worse everywhere.
-NEGATIVE_RATE = 0.25
+# pairs") a share of 0.25 saved only 4-15% memory on the weekly job, lost about
+# 0.003 AUC in New Jersey 2024 and 2025 (intervals below zero) and changed more than
+# half of New Jersey's served quests. Splitting training (weekly) from scoring
+# (nightly) is what makes the jobs fit, so the small saving is not worth the loss.
+# Lower it only if a region's weekly job no longer fits, and re-run that test first.
+NEGATIVE_RATE = 1.0
 WEIGHT = "weight"
 
 

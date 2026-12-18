@@ -72,8 +72,9 @@ week, and the nightly refresh only scores.
 new records (positives). Training keeps every positive and a fixed share of the
 negatives, chosen by a hash of (species, cell), and gives each kept negative the
 weight 1 / share (inverse-probability weights), so predicted probabilities stay
-calibrated. The share is `learned.NEGATIVE_RATE`; the promotion gate tests the model
-trained the same way. How it was chosen, and what it changes:
+calibrated. The share is `learned.NEGATIVE_RATE`, which is **1.0 (off)**: the saving
+was small and the accuracy loss real, so production trains on all pairs. The
+promotion gate tests the model trained the same way. The test behind that choice:
 [gap-scoring.md](gap-scoring.md#sampling-the-training-pairs-20242026).
 
 **What it costs** (measured 18 December 2026 on a 15-core laptop, capped at 4
@@ -85,17 +86,18 @@ and macOS's peak memory footprint, which also counts compressed memory):
 | Region | Job | Time | Largest resident memory | Peak memory footprint |
 | --- | --- | --- | --- | --- |
 | New Jersey (854,672 records) | Before: nightly `refresh` that trains | 468 s | 3.98 GB | 4.57 GB |
-| | After: weekly `train` | 377 s | 4.36 GB | 4.24 GB |
+| | After: weekly `train` | 413 s | 5.04 GB | 4.98 GB |
 | | After: nightly `refresh`, scoring only | **26 s** | **3.17 GB** | **3.08 GB** |
 | Massachusetts (1,450,207 records) | Before: nightly `refresh` that trains | 1,045 s | 6.75 GB | 9.67 GB |
-| | After: weekly `train` | 847 s | 5.90 GB | 7.79 GB |
+| | After: weekly `train` | 998 s | 5.92 GB | 8.10 GB |
 | | After: nightly `refresh`, scoring only | **41 s** | **4.93 GB** | **4.83 GB** |
 
 The nightly refresh is now 18 to 25 times faster and stays under 5 GB in the largest
 region, well inside the runner's 16 GB. The weekly job keeps most of the old cost;
-it needs about 8 GB in Massachusetts. Sampling the negatives saves part of it:
-trained on all pairs (`train --negative-rate 1`), the weekly job took 413 s,
-5.04 GB / 4.98 GB in New Jersey and 998 s, 5.92 GB / 8.10 GB in Massachusetts. Earlier numbers in
+it needs about 8 GB in Massachusetts. Sampling a quarter of the negatives
+(`train --negative-rate 0.25`) would cut it to 377 s, 4.36 GB / 4.24 GB in New Jersey
+and 847 s, 5.90 GB / 7.79 GB in Massachusetts; production does not sample (see
+above). Earlier numbers in
 these docs (7.1 GB for New Jersey with habitat) were taken with all 15 threads;
 Polars and the trees use more memory with more threads, so a 4-core runner needs
 less. None of this is measured on a GitHub runner yet: watch the first weekly and

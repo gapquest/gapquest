@@ -1032,11 +1032,14 @@ share found:
   19 seconds; most of the cost of training is building the pairs and their
   features, not the fit.
 
-**Chosen rate: 0.25** (`learned.NEGATIVE_RATE`). It is the smallest share tested
-whose AUC loss stayed under 0.005 and whose Brier score rose by under 1% in all nine
-region-years. These two limits were set after seeing the results above, not before,
-so the choice is a judgement, not a pre-registered test. The promotion gate trains
-its models the same way, so every served model has passed the gate as it was
+**Chosen rate: 1.0, sampling off** (`learned.NEGATIVE_RATE`). A share of 0.25 was
+the smallest that kept the AUC loss under 0.005 and the Brier rise under 1% in all
+nine region-years, but the loss in New Jersey 2024 and 2025 is real, the saving
+below is small, and more than half of New Jersey's quests change. Moving training to
+a weekly job already makes both jobs fit, so production trains on all pairs. The
+sampling code and this test stay, for a region whose weekly job no longer fits; any
+lower rate must pass the same test first. The promotion gate trains its models the
+same way as production, so every served model has passed the gate as it was
 trained.
 
 **What it saves.** On the weekly training job with all records and habitat (4 threads, see

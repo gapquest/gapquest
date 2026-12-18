@@ -280,9 +280,9 @@ flowchart TB
   The nightly refresh loads the champion and only scores, so it fits GitHub's
   16 GB runners with all records and habitat. It trains in-process, as before, only
   when there is no champion, it is more than 14 days old, or its inputs do not
-  match, and it logs which path it took (`p_find_source`). Training keeps every new
-  record and a weighted sample of the "not found" pairs
-  ([results](gap-scoring.md#sampling-the-training-pairs-20242026)).
+  match, and it logs which path it took (`p_find_source`). Training uses all pairs;
+  weighted sampling of the "not found" pairs is built in but off, as the saving was
+  small ([results](gap-scoring.md#sampling-the-training-pairs-20242026)).
 * Each `quests.json` names the model behind it: training year, pair counts,
   calibration, gate result, and the MLflow run and registry version when tracked.
 * Data checks (Pandera) on the downloaded records and the built quests stop the
