@@ -111,6 +111,7 @@ uv run mlflow ui --port 5001 --backend-store-uri sqlite:///mlflow.db   # → htt
 ```
 
 In production every nightly refresh is tracked in Supabase: [docs/mlops.md](docs/mlops.md).
+What runs when, and how to recover when it fails: [docs/maintenance.md](docs/maintenance.md).
 
 All records for every region, with no cap per year, from GBIF's monthly snapshot
 (DuckDB, about 13 minutes; [details](docs/data-sources.md#gbif-snapshot-duckdb)):
@@ -188,6 +189,8 @@ and citation rules. Map tiles by [OpenFreeMap](https://openfreemap.org), © Open
 ## Contributing
 
 Issues and pull requests are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md).
+How the scheduled jobs and the hosted app are run and fixed:
+[docs/maintenance.md](docs/maintenance.md).
 
 ## License
 

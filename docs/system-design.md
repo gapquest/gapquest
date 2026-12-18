@@ -7,6 +7,9 @@ used, where MLOps fits, how recommendations work, and what is new about the appr
 would teach science the most, counting both "found it" and "searched and didn't find
 it", while making sure people don't crowd onto the same gap.
 
+How it is run day to day (schedules, failure alerts, recovery, migrations, secrets,
+onboarding a maintainer): [maintenance.md](maintenance.md).
+
 ---
 
 ## 1. Technology stack
@@ -283,6 +286,10 @@ flowchart TB
   match, and it logs which path it took (`p_find_source`). Training uses all pairs;
   weighted sampling of the "not found" pairs is built in but off, as the saving was
   small ([results](gap-scoring.md#sampling-the-training-pairs-20242026)).
+* Operations: a runbook ([maintenance.md](maintenance.md)) lists what runs when and
+  a fix for each common failure. Failed scheduled runs and deploys open a GitHub
+  issue that closes itself when a later run passes (`scheduled-failure.yml`), and
+  Dependabot proposes grouped weekly updates for uv, npm and Actions.
 * Each `quests.json` names the model behind it: training year, pair counts,
   calibration, gate result, and the MLflow run and registry version when tracked.
 * Data checks (Pandera) on the downloaded records and the built quests stop the

@@ -1,0 +1,48 @@
+# Weekly dependency updates, one grouped pull request per ecosystem.
+# CI must pass and the owner merges. Runbook: docs/maintenance.md.
+version: 2
+updates:
+  # Python workspace (uv.lock at the root: jobs, services/api, ml).
+  - package-ecosystem: uv
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      python:
+        patterns: ["*"]
+
+  # The app. Expo, React and React Native move together with the Expo SDK, so they
+  # are upgraded by hand with `npx expo install --fix` (apps/mobile/AGENTS.md), not here.
+  - package-ecosystem: npm
+    directory: /apps/mobile
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    ignore:
+      - dependency-name: "expo"
+      - dependency-name: "expo-*"
+      - dependency-name: "@expo/*"
+      - dependency-name: "eslint-config-expo"
+      - dependency-name: "react"
+      - dependency-name: "react-dom"
+      - dependency-name: "@types/react"
+      - dependency-name: "react-native"
+      - dependency-name: "react-native-*"
+      - dependency-name: "@maplibre/maplibre-react-native"
+    groups:
+      app:
+        patterns: ["*"]
+
+  # GitHub Actions used by the workflows.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      actions:
+        patterns: ["*"]
