@@ -28,6 +28,11 @@ production:
    habitat on the hold-out test (promotion.py). A region without a habitat table
    gets the model without habitat.
 
+5. Train weekly, score nightly: the weekly `train` job runs steps 1-4 and registers
+   the model in MLflow (registry.py); the nightly refresh loads it and only scores.
+   Training keeps every new record and a weighted sample of the other pairs
+   (learned.sample_negatives).
+
 The result, `p_find`, answers "if someone looks in this cell, will they record this
 species?". The app's value-of-information ranking turns it into a presence
 probability and an expected information gain (see `gapquest_ml.voi_ranking`).
@@ -61,6 +66,9 @@ SERVED_CALIBRATION = "platt"
 # With a habitat table, the served challenger also takes each species' habitat model
 # score (sdm.py) as an input. See "Habitat in the served model" in docs/gap-scoring.md.
 HABITAT_SPECIES_MODEL = True
+
+# Rows scored at once by `PFindModel.predict`.
+PREDICT_BATCH = 500_000
 
 TRUSTED_TYPES = [
     "gapquest_jobs.predict.PFindEstimator",
@@ -116,10 +124,12 @@ def add_habitat_inputs(
 
 @dataclass
 class PFindModel:
-    """A trained `p_find` model and what it was trained on."""
+    """A `p_find` model ready to score, and what it was trained on. Built by
+    `train_p_find`, or loaded from the MLflow registry (registry.py)."""
 
-    models: learned.LearnedGapModels
-    calibrator: Calibrator | None
+    estimator: PFindEstimator
+    # Feature columns, in the estimator's order (learned.LearnedGapModels.features).
+    inputs: tuple[str, ...]
     label_year: int
     train_pairs: int
     train_positives: int
@@ -127,14 +137,11 @@ class PFindModel:
     habitat: pl.DataFrame | None = None
     # Also each species' habitat model score (sdm.py), fitted on the records given.
     species_model: bool = False
-
-    @property
-    def estimator(self) -> PFindEstimator:
-        return PFindEstimator(self.models.gbm, self.calibrator, self.models.groups)
-
-    @property
-    def inputs(self) -> tuple[str, ...]:
-        return self.models.features
+    gbm_iterations: int = 0
+    # Share of "not found" training pairs kept (learned.sample_negatives).
+    negative_rate: float = 1.0
+    # A few rows of inputs, stored with the model in MLflow.
+    example: np.ndarray | None = None
 
     def prepare(
         self, pairs: pl.DataFrame, records: pl.DataFrame, lat0: float, cell_km: float = 1.0
@@ -145,22 +152,44 @@ class PFindModel:
     def features(self, pairs: pl.DataFrame) -> np.ndarray:
         """Feature matrix for `pairs`, which must have the `add_features` columns and
         the habitat inputs from `prepare`."""
-        return self.models.group_codes(pairs).select(self.inputs).to_numpy().astype(float)
+        coded = learned.group_codes(pairs, self.estimator.groups)
+        return coded.select(self.inputs).to_numpy().astype(float)
 
     def predict(self, pairs: pl.DataFrame) -> np.ndarray:
-        return self.estimator.predict_proba(self.features(pairs))[:, 1]
+        """`p_find` for each row of `pairs`, in order. Scored in batches, so the
+        float64 feature matrix of all current gaps (millions of rows) never exists
+        at once."""
+        out = np.empty(pairs.height)
+        for start in range(0, pairs.height, PREDICT_BATCH):
+            part = pairs.slice(start, PREDICT_BATCH)
+            out[start : start + part.height] = self.estimator.predict_proba(self.features(part))[
+                :, 1
+            ]
+        return out
 
     def summary(self) -> dict:
+        cal = self.estimator.calibrator
         return {
             "label_year": self.label_year,
             "train_pairs": self.train_pairs,
             "train_positives": self.train_positives,
-            "gbm_iterations": int(self.models.gbm.n_iter_),
-            "calibration": self.calibrator.method if self.calibrator else "none",
+            "negative_rate": self.negative_rate,
+            "gbm_iterations": self.gbm_iterations,
+            "calibration": cal.method if cal else "none",
             "habitat": self.habitat is not None,
             "species_model": self.species_model,
             "inputs": list(self.inputs),
         }
+
+
+def served_inputs(habitat_available: bool) -> list[tuple[str, ...]]:
+    """Input lists the nightly job can compute: without a habitat table only the
+    learned features; with one, also the habitat versions (`train_p_find`)."""
+    out = [learned.FEATURES]
+    if habitat_available:
+        for extra in (HABITAT_FEATURES, HABITAT_INPUTS):
+            out.append((*learned.NUMERIC_FEATURES, *extra, *learned.CATEGORICAL_FEATURES))
+    return out
 
 
 def train_p_find(
@@ -172,18 +201,21 @@ def train_p_find(
     calibration: str | None = SERVED_CALIBRATION,
     habitat: pl.DataFrame | None = None,
     species_model: bool = False,
+    negative_rate: float = learned.NEGATIVE_RATE,
 ) -> PFindModel | None:
     """Train on the latest year and calibrate with the previous model's errors on it.
     With `habitat`, the cell's habitat covariates are extra inputs, and with
     `species_model` also each species' habitat model score (fitted, like the other
-    features, only on records before the label year). Returns None if there is too
-    little history."""
+    features, only on records before the label year). Training keeps every new
+    record and a share `negative_rate` of the other pairs, weighted
+    (learned.sample_negatives). Returns None if there is too little history."""
     params = params or GapParams()
     species_model = species_model and habitat is not None
     extra = () if habitat is None else HABITAT_INPUTS if species_model else HABITAT_FEATURES
 
     def pairs_for(year: int) -> pl.DataFrame:
         pairs = labelled_pairs(records, year, lat0, params, min_label_effort)
+        pairs = learned.sample_negatives(pairs, negative_rate, seed)
         before = records.filter(pl.col("year") < year)
         return add_habitat_inputs(pairs, before, habitat, species_model, lat0, params.cell_km)
 
@@ -200,10 +232,11 @@ def train_p_find(
         log.warning("skipping the learned model: %s", e)
         return None
     log.info(
-        "learned model: trained on %d pairs (%d new records in %d)",
+        "learned model: trained on %d pairs (%d new records in %d, negatives kept: %g)",
         train.height,
         int(train["label"].sum()),
         label_year,
+        negative_rate,
     )
 
     cal = None
@@ -211,13 +244,25 @@ def train_p_find(
         try:
             older = learned.fit(pairs_for(label_year - 1), seed, extra)
             scores = older.predict(train)["learned_gbm"].to_numpy()
-            cal = fit_calibrator(scores, train["label"].to_numpy(), calibration)
+            weights = train[learned.WEIGHT].to_numpy() if learned.WEIGHT in train.columns else None
+            cal = fit_calibrator(scores, train["label"].to_numpy(), calibration, weights)
             log.info("calibrated p_find (%s) on %d", calibration, label_year)
         except ValueError as e:
             log.warning("p_find left uncalibrated: %s", e)
 
     positives = int(train["label"].sum())
-    return PFindModel(models, cal, label_year, train.height, positives, habitat, species_model)
+    return PFindModel(
+        estimator=PFindEstimator(models.gbm, cal, models.groups),
+        inputs=models.features,
+        label_year=label_year,
+        train_pairs=train.height,
+        train_positives=positives,
+        habitat=habitat,
+        species_model=species_model,
+        gbm_iterations=int(models.gbm.n_iter_),
+        negative_rate=negative_rate,
+        example=models.group_codes(train.head(5)).select(models.features).to_numpy().astype(float),
+    )
 
 
 def predict_p_find(
@@ -241,8 +286,10 @@ def predict_p_find(
     )
     if model is None:
         return gaps.with_columns(pl.lit(None, dtype=pl.Float64).alias("p_find"))
+    # Only the columns the model reads: gaps can have millions of rows.
+    inputs = gaps.select("species_key", "cx", "cy", "psi", "detect", "effort", "gap")
     current = model.prepare(
-        add_features(gaps, records, lat0, params.cell_km), records, lat0, params.cell_km
+        add_features(inputs, records, lat0, params.cell_km), records, lat0, params.cell_km
     )
     return gaps.join(
         current.select("species_key", "cx", "cy").with_columns(

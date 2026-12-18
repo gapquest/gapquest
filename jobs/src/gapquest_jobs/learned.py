@@ -53,6 +53,42 @@ GBM_PARAMS = {
     "validation_fraction": 0.15,
 }
 
+# Share of "not found" training pairs kept when training for production (see
+# `sample_negatives`). All new records (positives) are kept. About 1.5% of training
+# pairs are positives (New Jersey 2026: 22,288 of 1,458,780), so a quarter of the
+# rest still leaves about 15 negatives per positive. Picked on the hold-out test
+# (`gapquest-jobs negative-sampling`, docs/gap-scoring.md, "Sampling the training
+# pairs"): the smallest share tested whose AUC fell by less than 0.005 and whose
+# Brier score rose by less than 1% in all nine region-years (2024-2026, three
+# states). At 0.1 the Brier score was 0.5-2.1% worse everywhere.
+NEGATIVE_RATE = 0.25
+WEIGHT = "weight"
+
+
+def sample_negatives(pairs: pl.DataFrame, rate: float, seed: int = 7) -> pl.DataFrame:
+    """Keep every positive pair and about `rate` of the negatives, chosen by a hash of
+    (species, cell), so the same pair is always kept or dropped. Kept negatives get
+    the weight 1/rate (inverse-probability weights), so the weighted training data
+    has the same share of positives as all pairs and predicted probabilities stay
+    calibrated. With `rate` >= 1 the pairs are returned unchanged."""
+    if rate >= 1:
+        return pairs
+    if not rate > 0:
+        raise ValueError(f"negative sampling rate must be above 0, got {rate}")
+    scale = 1_000_000
+    u = pl.struct("species_key", "cx", "cy").hash(seed) % scale
+    return pairs.filter((pl.col("label") == 1) | (u < int(rate * scale))).with_columns(
+        pl.when(pl.col("label") == 1).then(1.0).otherwise(1.0 / rate).alias(WEIGHT)
+    )
+
+
+def group_codes(pairs: pl.DataFrame, groups: list[str]) -> pl.DataFrame:
+    """Encode taxon groups with the training vocabulary; unseen groups get -1."""
+    mapping = pl.DataFrame({"group": groups, "group_code": range(len(groups))})
+    return pairs.join(mapping, on="group", how="left", maintain_order="left").with_columns(
+        pl.col("group_code").fill_null(-1)
+    )
+
 
 @dataclass
 class LearnedGapModels:
@@ -72,11 +108,7 @@ class LearnedGapModels:
         return self.numeric + CATEGORICAL_FEATURES
 
     def group_codes(self, pairs: pl.DataFrame) -> pl.DataFrame:
-        """Encode taxon groups with the training vocabulary; unseen groups get -1."""
-        mapping = pl.DataFrame({"group": self.groups, "group_code": range(len(self.groups))})
-        return pairs.join(mapping, on="group", how="left").with_columns(
-            pl.col("group_code").fill_null(-1)
-        )
+        return group_codes(pairs, self.groups)
 
     def predict(self, pairs: pl.DataFrame) -> pl.DataFrame:
         coded = self.group_codes(pairs)
@@ -101,6 +133,8 @@ def fit(train_pairs: pl.DataFrame, seed: int = 7, extra: tuple[str, ...] = ()) -
     # sort so the same data always gives the same model.
     coded = models.group_codes(train_pairs).sort("species_key", "cx", "cy")
     y = coded["label"].to_numpy()
+    # Sampled pairs carry inverse-probability weights (`sample_negatives`).
+    w = coded[WEIGHT].to_numpy() if WEIGHT in coded.columns else None
     if coded.height < 50 or y.sum() < 5 or y.sum() == len(y):
         raise ValueError(
             f"Too little training data for the learned model: {coded.height} pairs, "
@@ -111,10 +145,12 @@ def fit(train_pairs: pl.DataFrame, seed: int = 7, extra: tuple[str, ...] = ()) -
         **GBM_PARAMS,
         categorical_features=[len(models.numeric)],
         random_state=seed,
-    ).fit(coded.select(models.features).to_numpy().astype(float), y)
+    ).fit(coded.select(models.features).to_numpy().astype(float), y, sample_weight=w)
 
     models.logistic = make_pipeline(StandardScaler(), LogisticRegression(max_iter=2000, C=1.0)).fit(
-        coded.select(models.numeric).to_numpy().astype(float), y
+        coded.select(models.numeric).to_numpy().astype(float),
+        y,
+        logisticregression__sample_weight=w,
     )
     return models
 

@@ -92,14 +92,23 @@ def score_gaps(records: pl.DataFrame, lat0: float, params: GapParams | None = No
 
     offsets = neighbour_offsets(p.radius_cells, p.sigma_cells)
 
+    # Only cells with enough effort can hold a candidate, so neighbour weights are
+    # summed only there. The spread (every record cell times every offset) is the
+    # largest table in the job; Polars' streaming engine builds and sums it in
+    # batches instead of holding it all in memory.
+    targets = effort.filter(pl.col("effort") >= p.min_cell_effort).select("g", "cx", "cy").lazy()
+
     def spread(df: pl.DataFrame, keys: list[str]) -> pl.DataFrame:
         return (
-            df.join(offsets, how="cross")
+            df.lazy()
+            .join(offsets.lazy(), how="cross")
             .with_columns(
                 (pl.col("cx") + pl.col("dx")).alias("cx"), (pl.col("cy") + pl.col("dy")).alias("cy")
             )
+            .join(targets, on=["g", "cx", "cy"], how="semi")
             .group_by(*keys, "cx", "cy")
             .agg(pl.col("w").sum())
+            .collect(engine="streaming")
         )
 
     surveyed_w = spread(effort.select("g", "cx", "cy"), ["g"]).rename({"w": "surveyed_w"})

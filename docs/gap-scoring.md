@@ -924,7 +924,10 @@ on the same laptop) took 107 seconds and 4.8 GB of peak memory without habitat, 
 served model is trained again with habitat, and every current gap gets a species
 model score. Massachusetts, the largest region, was not measured with habitat; it
 already needed 8.3 GB without it ([mlops.md](mlops.md)), so the nightly job on
-GitHub's 16 GB runners should be watched for memory.
+GitHub's 16 GB runners should be watched for memory. Training has since moved to a weekly
+job and the nightly job only scores: Massachusetts with habitat now needs 4.8 GB at
+night and 7.8 GB in the weekly job
+([mlops.md](mlops.md#weekly-training-nightly-scoring)).
 
 **In production** ([`cli.py`](../jobs/src/gapquest_jobs/cli.py) `_gate_p_find`,
 [`promotion.py`](../jobs/src/gapquest_jobs/promotion.py)). When
@@ -957,6 +960,99 @@ it does not claim the species is there.
 * The learned ranker (`ranker.py`) and the calibration and backtest reports still use
   the model without habitat.
 * Climate is not included yet.
+
+## Sampling the training pairs (2024–2026)
+
+**Question.** With all GBIF records, the `p_find` model trains on 0.9 to 2.9 million
+(species, cell) pairs, and only about 1.5% of them are new records. Can it train on
+every new record and only a share of the "not found" pairs, without losing ranking
+quality or calibration? This makes training cheaper, which matters on GitHub's
+4-core, 16 GB runners ([mlops.md](mlops.md#weekly-training-nightly-scoring)).
+
+**Method** (`gapquest-jobs negative-sampling`,
+[`negative_sampling.py`](../jobs/src/gapquest_jobs/negative_sampling.py)). Keep every
+positive pair and a share *r* of the negatives, chosen by a hash of (species, cell);
+give each kept negative the weight 1/*r* (inverse-probability weights), so the
+weighted data has the same share of positives as all pairs. Train the served recipe
+(learned model with habitat covariates and the species habitat model score) on year
+Y−1, once on all pairs and once for each *r*, and score the same unsampled hold-out
+pairs of year Y (cells revisited with 5+ records). Compare AUC (ranking) and Brier
+score (calibration) with the unsampled model; 95% intervals from 200 resamples of
+cells. Scores are the trees' own probabilities, before the Platt map, so this tests
+the weighting itself. All records 2017–2026 (GBIF snapshot of 1 December 2026,
+https://doi.org/10.15468/dl.kbnnz3). Results:
+[negative-sampling-us-ma-us-md-us-nj-2024-2026.json](results/negative-sampling-us-ma-us-md-us-nj-2024-2026.json).
+
+**AUC difference from training on all pairs** (**bold** = interval excludes zero):
+
+| Region, year | Training pairs, all | AUC, all | *r* = 0.5 | *r* = 0.25 | *r* = 0.1 | *r* = 0.05 |
+| --- | --- | --- | --- | --- | --- | --- |
+| New Jersey 2024 | 883,537 | 0.770 | −0.0008 (−0.0022 to +0.0006) | **−0.0028 (−0.0043 to −0.0012)** | **−0.0037 (−0.0056 to −0.0021)** | **−0.0068 (−0.0090 to −0.0048)** |
+| New Jersey 2025 | 997,014 | 0.788 | **−0.0015 (−0.0029 to −0.0002)** | **−0.0025 (−0.0039 to −0.0012)** | **−0.0046 (−0.0068 to −0.0026)** | **−0.0038 (−0.0052 to −0.0024)** |
+| New Jersey 2026 | 1,257,610 | 0.793 | −0.0007 (−0.0017 to +0.0002) | −0.0001 (−0.0019 to +0.0016) | **−0.0041 (−0.0054 to −0.0028)** | **−0.0030 (−0.0044 to −0.0013)** |
+| Massachusetts 2024 | 1,901,314 | 0.793 | +0.0001 (−0.0007 to +0.0006) | −0.0003 (−0.0011 to +0.0004) | **−0.0010 (−0.0018 to −0.0002)** | **−0.0035 (−0.0044 to −0.0025)** |
+| Massachusetts 2025 | 2,335,067 | 0.800 | **+0.0007 (+0.0002 to +0.0012)** | −0.0000 (−0.0007 to +0.0006) | −0.0005 (−0.0012 to +0.0002) | **−0.0022 (−0.0030 to −0.0015)** |
+| Massachusetts 2026 | 2,859,367 | 0.812 | **−0.0010 (−0.0016 to −0.0004)** | −0.0002 (−0.0008 to +0.0004) | −0.0006 (−0.0012 to +0.0001) | **−0.0015 (−0.0022 to −0.0007)** |
+| Maryland 2024 | 1,440,006 | 0.782 | +0.0002 (−0.0006 to +0.0009) | **+0.0009 (+0.0000 to +0.0018)** | **−0.0016 (−0.0026 to −0.0007)** | **−0.0027 (−0.0037 to −0.0017)** |
+| Maryland 2025 | 1,750,423 | 0.791 | +0.0006 (−0.0002 to +0.0014) | +0.0000 (−0.0007 to +0.0008) | **−0.0012 (−0.0021 to −0.0003)** | **−0.0013 (−0.0022 to −0.0004)** |
+| Maryland 2026 | 2,132,395 | 0.800 | +0.0007 (−0.0001 to +0.0015) | **+0.0016 (+0.0006 to +0.0024)** | −0.0003 (−0.0013 to +0.0008) | −0.0004 (−0.0015 to +0.0006) |
+
+**Brier score change, relative to training on all pairs** (lower Brier is better,
+so a positive change is worse), with the mean predicted probability against the
+share found:
+
+| Region, year | Brier, all | Mean predicted / found, all | *r* = 0.5 | *r* = 0.25 | *r* = 0.1 | *r* = 0.05 | Mean predicted, *r* = 0.25 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| New Jersey 2024 | 0.01702 | 0.0213 / 0.0176 | +0.1% (−0.0% to +0.3%) | **+0.4% (+0.3% to +0.6%)** | **+2.1% (+1.6% to +2.7%)** | **+2.5% (+2.2% to +3.0%)** | 0.0221 |
+| New Jersey 2025 | 0.01613 | 0.0183 / 0.0168 | **+0.1% (+0.0% to +0.2%)** | **+0.2% (+0.1% to +0.4%)** | **+1.5% (+1.2% to +1.9%)** | **+1.7% (+1.3% to +2.2%)** | 0.0189 |
+| New Jersey 2026 | 0.01472 | 0.0184 / 0.0153 | +0.1% (−0.0% to +0.1%) | **+0.3% (+0.2% to +0.4%)** | **+1.5% (+1.2% to +2.0%)** | **+2.3% (+1.6% to +3.3%)** | 0.0189 |
+| Massachusetts 2024 | 0.01583 | 0.0217 / 0.0164 | **+0.2% (+0.1% to +0.3%)** | **+0.4% (+0.3% to +0.5%)** | **+1.1% (+0.9% to +1.3%)** | **+2.7% (+2.3% to +3.1%)** | 0.0221 |
+| Massachusetts 2025 | 0.01440 | 0.0184 / 0.0149 | −0.0% (−0.1% to +0.1%) | +0.1% (−0.0% to +0.2%) | **+0.7% (+0.5% to +0.9%)** | **+2.0% (+1.7% to +2.4%)** | 0.0186 |
+| Massachusetts 2026 | 0.01339 | 0.0165 / 0.0139 | **+0.1% (+0.0% to +0.2%)** | **+0.1% (+0.1% to +0.2%)** | **+0.5% (+0.4% to +0.5%)** | **+1.8% (+1.6% to +2.0%)** | 0.0166 |
+| Maryland 2024 | 0.01621 | 0.0223 / 0.0168 | **+0.2% (+0.1% to +0.3%)** | **+0.2% (+0.1% to +0.3%)** | **+1.3% (+1.1% to +1.6%)** | **+2.1% (+1.8% to +2.4%)** | 0.0227 |
+| Maryland 2025 | 0.01564 | 0.0185 / 0.0163 | **−0.1% (−0.2% to −0.0%)** | +0.1% (−0.0% to +0.2%) | **+0.6% (+0.5% to +0.7%)** | **+1.3% (+1.1% to +1.6%)** | 0.0187 |
+| Maryland 2026 | 0.01430 | 0.0183 / 0.0149 | **+0.1% (+0.0% to +0.2%)** | +0.1% (−0.0% to +0.2%) | **+0.7% (+0.5% to +0.8%)** | **+2.9% (+2.6% to +3.2%)** | 0.0186 |
+
+**What it shows**
+
+* **The weights keep the probabilities in place.** Without weights, a model trained
+  on a share of the negatives predicts far too many finds (the unit test
+  `test_weights_keep_probabilities_calibrated` shows it). With them, the mean
+  predicted probability moves by less than 0.001 at *r* = 0.25.
+* **Down to a quarter of the negatives, almost nothing changes.** At *r* = 0.25 the
+  AUC changes by −0.0028 to +0.0016 and the Brier score by +0.1% to +0.4%. The
+  losses are real in New Jersey (2024 and 2025: about −0.003 AUC, intervals below
+  zero), and there are small gains in Maryland. For scale, habitat inputs add
+  +0.019 to +0.029 AUC.
+* **Below that, calibration suffers first.** At *r* = 0.1 the Brier score is 0.5% to
+  2.1% worse in every region-year, and the model predicts more finds than happen
+  (the unsampled model already predicts too many: the Platt map corrects this in
+  production). At *r* = 0.05, AUC drops in eight of nine region-years.
+* **The time saved in fitting is small.** Fitting the trees on all pairs took 6 to
+  19 seconds; most of the cost of training is building the pairs and their
+  features, not the fit.
+
+**Chosen rate: 0.25** (`learned.NEGATIVE_RATE`). It is the smallest share tested
+whose AUC loss stayed under 0.005 and whose Brier score rose by under 1% in all nine
+region-years. These two limits were set after seeing the results above, not before,
+so the choice is a judgement, not a pre-registered test. The promotion gate trains
+its models the same way, so every served model has passed the gate as it was
+trained.
+
+**What it saves.** On the weekly training job with all records and habitat (4 threads, see
+[mlops.md](mlops.md#weekly-training-nightly-scoring)): New Jersey 377 s and 4.24 GB
+peak memory footprint instead of 413 s and 4.98 GB on all pairs; Massachusetts 847 s
+and 7.79 GB instead of 998 s and 8.10 GB. That is 9–15% less time and 4–15% less
+memory: useful headroom, but not what makes the nightly job fit (moving training to
+a weekly job does that). The cost is small, as above, but the served quests do
+change: in New Jersey, 1,320 of the 3,000 quests are the same as with the model
+trained on all pairs (a model trained on all pairs with the new code gives the same
+3,000 as before), and their mean `p_find` is 0.162 instead of 0.147. Quests near the
+cut-off have almost the same value, so a small change in `p_find` reorders them; a
+weekly retrain on new records does the same.
+
+**Limits.** One seed and one way of choosing the sample; three regions; the test
+scores raw tree probabilities, and production applies the Platt map on top.
 
 ## Further evaluation
 
