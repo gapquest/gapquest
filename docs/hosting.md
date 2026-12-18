@@ -110,6 +110,9 @@ The phone apps (EAS builds, later) talk to the same server: build them with
 
 ## Day to day
 
+What runs when, failure alerts and how to recover (rollback, scaling, restoring
+quests): [maintenance.md](maintenance.md).
+
 ```bash
 fly logs           # what the server is doing
 fly status         # machines and checks
