@@ -32,6 +32,11 @@ updates:
       - dependency-name: "react-native"
       - dependency-name: "react-native-*"
       - dependency-name: "@maplibre/maplibre-react-native"
+      # No major versions: tools like TypeScript and ESLint must stay on versions the
+      # Expo SDK's lint and type setup supports (TypeScript 7 and ESLint 10 broke
+      # `expo lint`). Majors are upgraded by hand, with the Expo SDK.
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     groups:
       app:
         patterns: ["*"]
