@@ -1,0 +1,75 @@
+name: App build (EAS)
+
+# Starts an iOS or Android build of the app on Expo's build service (EAS Build).
+# Manual only: Actions > App build (EAS) > Run workflow. Nothing runs on push or on
+# a schedule. Does nothing until the owner has set the EXPO_TOKEN secret and linked
+# the app to an Expo project (docs/app-release.md). The build runs on Expo's servers;
+# this job only starts it (--no-wait), so it takes a minute and uses no build time
+# here. Builds never go to a store from here: submitting is a separate, manual step.
+
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: "Platform"
+        type: choice
+        options: [android, ios, all]
+        default: android
+      profile:
+        description: "Build profile in apps/mobile/eas.json"
+        type: choice
+        options: [preview, production, development]
+        default: preview
+
+permissions:
+  contents: read
+
+concurrency:
+  group: eas-build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - name: No EXPO_TOKEN, nothing to do
+        if: env.EXPO_TOKEN == ''
+        working-directory: .
+        run: |
+          echo "EXPO_TOKEN is not set, so no build was started." >> "$GITHUB_STEP_SUMMARY"
+          echo "See docs/app-release.md for the one-time setup." >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/checkout@v7
+        if: env.EXPO_TOKEN != ''
+      - uses: actions/setup-node@v7
+        if: env.EXPO_TOKEN != ''
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+      - if: env.EXPO_TOKEN != ''
+        run: npm ci
+      - name: Check the app is linked to an Expo project
+        if: env.EXPO_TOKEN != ''
+        run: |
+          if ! node -e 'const c = require("./app.json"); process.exit(c.expo?.extra?.eas?.projectId ? 0 : 1)'; then
+            echo "::error::apps/mobile/app.json has no extra.eas.projectId. The owner links the app once with 'eas init' (docs/app-release.md)."
+            exit 1
+          fi
+      - uses: expo/expo-github-action@v8
+        if: env.EXPO_TOKEN != ''
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+      - name: Start the build
+        if: env.EXPO_TOKEN != ''
+        env:
+          PLATFORM: ${{ inputs.platform }}
+          PROFILE: ${{ inputs.profile }}
+        run: |
+          eas build --platform "$PLATFORM" --profile "$PROFILE" --non-interactive --no-wait
+          echo "Build started: $PLATFORM, profile $PROFILE. Follow it on expo.dev." >> "$GITHUB_STEP_SUMMARY"
