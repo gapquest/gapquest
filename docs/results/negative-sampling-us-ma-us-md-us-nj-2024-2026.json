@@ -1,0 +1,1354 @@
+{
+ "description": "Training p_find on all pairs vs a weighted sample of the 'not found' pairs (gapquest-jobs negative-sampling). Trained on Y-1, tested on new records in Y, revisited cells (5+ records), unsampled test pairs. Model: learned GBM with habitat covariates and species habitat model score (the served recipe), trees' own probabilities before Platt. Intervals: 95%, 200 resamples of cells.",
+ "data": "GBIF snapshot of 1 December 2026, all records 2017-2026, GBIF.org (1 December 2026) GBIF Occurrence Download https://doi.org/10.15468/dl.kbnnz3",
+ "chosen_rate": 0.25,
+ "reports": [
+  {
+   "region": "us-nj",
+   "holdout_year": 2024,
+   "train_label_year": 2023,
+   "test_pairs": 997014,
+   "test_new_records": 17594,
+   "inputs": [
+    "psi",
+    "detect",
+    "log_effort",
+    "gap",
+    "log_species_records",
+    "log_species_cells",
+    "log_cell_richness",
+    "land_water",
+    "land_developed",
+    "land_barren",
+    "land_forest",
+    "land_shrub_grass",
+    "land_agriculture",
+    "land_wetland",
+    "land_diversity",
+    "elev_mean",
+    "elev_sd",
+    "habitat_sdm_filled",
+    "group_code"
+   ],
+   "habitat": true,
+   "bootstrap": 200,
+   "arms": [
+    {
+     "arm": "all",
+     "rate": 1.0,
+     "train_pairs": 883537,
+     "train_positives": 17021,
+     "gbm_iterations": 300,
+     "fit_seconds": 5.8,
+     "auc": 0.7696267396327782,
+     "brier": 0.017016970941192887,
+     "log_loss": 0.08049380345848091,
+     "ece": 0.0036480271971292633,
+     "mean_predicted": 0.02129472022250303,
+     "share_found": 0.017646693025373767
+    },
+    {
+     "arm": "rate_0.5",
+     "rate": 0.5,
+     "train_pairs": 450344,
+     "train_positives": 17021,
+     "gbm_iterations": 300,
+     "fit_seconds": 3.1,
+     "auc": 0.7688254456607861,
+     "brier": 0.017037180042474034,
+     "log_loss": 0.08063635353195274,
+     "ece": 0.003921405303833131,
+     "mean_predicted": 0.0215680983292069,
+     "share_found": 0.017646693025373767,
+     "auc_difference": -0.0008012939719920231,
+     "auc_difference_ci95": [
+      -0.002226274689723309,
+      0.0006123993191490514
+     ],
+     "brier_difference": 2.0209101281146863e-05,
+     "brier_difference_ci95": [
+      -7.336685444770522e-07,
+      4.2751183303879357e-05
+     ]
+    },
+    {
+     "arm": "rate_0.25",
+     "rate": 0.25,
+     "train_pairs": 233533,
+     "train_positives": 17021,
+     "gbm_iterations": 300,
+     "fit_seconds": 3.3,
+     "auc": 0.766854495650068,
+     "brier": 0.017085449709255275,
+     "log_loss": 0.08094570903486059,
+     "ece": 0.004467652548940459,
+     "mean_predicted": 0.02211434557431422,
+     "share_found": 0.017646693025373767,
+     "auc_difference": -0.002772243982710143,
+     "auc_difference_ci95": [
+      -0.004309116148502842,
+      -0.0011650328617409964
+     ],
+     "brier_difference": 6.847876806238828e-05,
+     "brier_difference_ci95": [
+      4.518994987474257e-05,
+      9.980580383322677e-05
+     ]
+    },
+    {
+     "arm": "rate_0.1",
+     "rate": 0.1,
+     "train_pairs": 103647,
+     "train_positives": 17021,
+     "gbm_iterations": 282,
+     "fit_seconds": 1.6,
+     "auc": 0.7659627095327419,
+     "brier": 0.01737298141955045,
+     "log_loss": 0.08195676928436361,
+     "ece": 0.00629220145857575,
+     "mean_predicted": 0.023938894483949518,
+     "share_found": 0.017646693025373767,
+     "auc_difference": -0.003664030100036242,
+     "auc_difference_ci95": [
+      -0.005592674482476048,
+      -0.002076832631251618
+     ],
+     "brier_difference": 0.00035601047835756225,
+     "brier_difference_ci95": [
+      0.0002786156439243008,
+      0.00045484022597679866
+     ]
+    },
+    {
+     "arm": "rate_0.05",
+     "rate": 0.05,
+     "train_pairs": 60602,
+     "train_positives": 17021,
+     "gbm_iterations": 156,
+     "fit_seconds": 0.9,
+     "auc": 0.7627972923704243,
+     "brier": 0.01744997284054631,
+     "log_loss": 0.08244123464294496,
+     "ece": 0.007198072905054996,
+     "mean_predicted": 0.024844765930428763,
+     "share_found": 0.017646693025373767,
+     "auc_difference": -0.006829447262353905,
+     "auc_difference_ci95": [
+      -0.00898686232137566,
+      -0.004781460458108948
+     ],
+     "brier_difference": 0.0004330018993534239,
+     "brier_difference_ci95": [
+      0.0003690005999732299,
+      0.0005063299108220013
+     ]
+    }
+   ]
+  },
+  {
+   "region": "us-nj",
+   "holdout_year": 2025,
+   "train_label_year": 2024,
+   "test_pairs": 1257610,
+   "test_new_records": 21156,
+   "inputs": [
+    "psi",
+    "detect",
+    "log_effort",
+    "gap",
+    "log_species_records",
+    "log_species_cells",
+    "log_cell_richness",
+    "land_water",
+    "land_developed",
+    "land_barren",
+    "land_forest",
+    "land_shrub_grass",
+    "land_agriculture",
+    "land_wetland",
+    "land_diversity",
+    "elev_mean",
+    "elev_sd",
+    "habitat_sdm_filled",
+    "group_code"
+   ],
+   "habitat": true,
+   "bootstrap": 200,
+   "arms": [
+    {
+     "arm": "all",
+     "rate": 1.0,
+     "train_pairs": 997014,
+     "train_positives": 17594,
+     "gbm_iterations": 300,
+     "fit_seconds": 6.5,
+     "auc": 0.787554672436445,
+     "brier": 0.016125651455693817,
+     "log_loss": 0.07594972100915788,
+     "ece": 0.0015132110704767208,
+     "mean_predicted": 0.018335596388659624,
+     "share_found": 0.016822385318182902
+    },
+    {
+     "arm": "rate_0.5",
+     "rate": 0.5,
+     "train_pairs": 507538,
+     "train_positives": 17594,
+     "gbm_iterations": 300,
+     "fit_seconds": 3.5,
+     "auc": 0.7860664729093434,
+     "brier": 0.016137833503234156,
+     "log_loss": 0.07608237097913559,
+     "ece": 0.001867436567621748,
+     "mean_predicted": 0.01868982188580465,
+     "share_found": 0.016822385318182902,
+     "auc_difference": -0.0014881995271015525,
+     "auc_difference_ci95": [
+      -0.002903370092242827,
+      -0.00022443135330654188
+     ],
+     "brier_difference": 1.2182047540339191e-05,
+     "brier_difference_ci95": [
+      2.228296443579098e-06,
+      2.484327985827718e-05
+     ]
+    },
+    {
+     "arm": "rate_0.25",
+     "rate": 0.25,
+     "train_pairs": 262762,
+     "train_positives": 17594,
+     "gbm_iterations": 300,
+     "fit_seconds": 2.0,
+     "auc": 0.7850753227678864,
+     "brier": 0.016164370473865583,
+     "log_loss": 0.0762234318667706,
+     "ece": 0.0021129936240958896,
+     "mean_predicted": 0.018935378942278792,
+     "share_found": 0.016822385318182902,
+     "auc_difference": -0.0024793496685585614,
+     "auc_difference_ci95": [
+      -0.003942963238042082,
+      -0.0012382097857296707
+     ],
+     "brier_difference": 3.8719018171765734e-05,
+     "brier_difference_ci95": [
+      1.8797185763020763e-05,
+      6.174284134496924e-05
+     ]
+    },
+    {
+     "arm": "rate_0.1",
+     "rate": 0.1,
+     "train_pairs": 115428,
+     "train_positives": 17594,
+     "gbm_iterations": 300,
+     "fit_seconds": 1.8,
+     "auc": 0.7829512593210203,
+     "brier": 0.01637281847099553,
+     "log_loss": 0.07702890643461408,
+     "ece": 0.00394257662823561,
+     "mean_predicted": 0.020764961946418515,
+     "share_found": 0.016822385318182902,
+     "auc_difference": -0.0046034131154246705,
+     "auc_difference_ci95": [
+      -0.00680414798510128,
+      -0.0025759954150873423
+     ],
+     "brier_difference": 0.0002471670153017143,
+     "brier_difference_ci95": [
+      0.00019140461094659095,
+      0.00031065225994193014
+     ]
+    },
+    {
+     "arm": "rate_0.05",
+     "rate": 0.05,
+     "train_pairs": 66587,
+     "train_positives": 17594,
+     "gbm_iterations": 147,
+     "fit_seconds": 0.9,
+     "auc": 0.7838043783089801,
+     "brier": 0.016401927071341083,
+     "log_loss": 0.07714674650149655,
+     "ece": 0.004525014400138942,
+     "mean_predicted": 0.021347399718321843,
+     "share_found": 0.016822385318182902,
+     "auc_difference": -0.0037502941274648594,
+     "auc_difference_ci95": [
+      -0.005232012712428738,
+      -0.0024413207036666166
+     ],
+     "brier_difference": 0.00027627561564726524,
+     "brier_difference_ci95": [
+      0.00020956722858319845,
+      0.0003600185972837658
+     ]
+    }
+   ]
+  },
+  {
+   "region": "us-nj",
+   "holdout_year": 2026,
+   "train_label_year": 2025,
+   "test_pairs": 1458780,
+   "test_new_records": 22288,
+   "inputs": [
+    "psi",
+    "detect",
+    "log_effort",
+    "gap",
+    "log_species_records",
+    "log_species_cells",
+    "log_cell_richness",
+    "land_water",
+    "land_developed",
+    "land_barren",
+    "land_forest",
+    "land_shrub_grass",
+    "land_agriculture",
+    "land_wetland",
+    "land_diversity",
+    "elev_mean",
+    "elev_sd",
+    "habitat_sdm_filled",
+    "group_code"
+   ],
+   "habitat": true,
+   "bootstrap": 200,
+   "arms": [
+    {
+     "arm": "all",
+     "rate": 1.0,
+     "train_pairs": 1257610,
+     "train_positives": 21156,
+     "gbm_iterations": 300,
+     "fit_seconds": 8.1,
+     "auc": 0.7927438759921401,
+     "brier": 0.014719184203337206,
+     "log_loss": 0.07037185394779408,
+     "ece": 0.00312513678496764,
+     "mean_predicted": 0.018403657192431415,
+     "share_found": 0.015278520407463771
+    },
+    {
+     "arm": "rate_0.5",
+     "rate": 0.5,
+     "train_pairs": 639646,
+     "train_positives": 21156,
+     "gbm_iterations": 300,
+     "fit_seconds": 4.3,
+     "auc": 0.7920096027968212,
+     "brier": 0.014728380506236791,
+     "log_loss": 0.07043681729881962,
+     "ece": 0.0031673537590864525,
+     "mean_predicted": 0.018445874166550226,
+     "share_found": 0.015278520407463771,
+     "auc_difference": -0.0007342731953189352,
+     "auc_difference_ci95": [
+      -0.0016726407103776486,
+      0.00022081234507981
+     ],
+     "brier_difference": 9.196302899585132e-06,
+     "brier_difference_ci95": [
+      -1.4060715659526193e-06,
+      1.8720288158958826e-05
+     ]
+    },
+    {
+     "arm": "rate_0.25",
+     "rate": 0.25,
+     "train_pairs": 330345,
+     "train_positives": 21156,
+     "gbm_iterations": 300,
+     "fit_seconds": 2.4,
+     "auc": 0.7926045247730993,
+     "brier": 0.014761997115454171,
+     "log_loss": 0.07054039305593379,
+     "ece": 0.003634720997955083,
+     "mean_predicted": 0.018913241405418856,
+     "share_found": 0.015278520407463771,
+     "auc_difference": -0.0001393512190408508,
+     "auc_difference_ci95": [
+      -0.001901357969041234,
+      0.0015868777024851234
+     ],
+     "brier_difference": 4.2812912116965e-05,
+     "brier_difference_ci95": [
+      2.316115393772812e-05,
+      6.142694569042822e-05
+     ]
+    },
+    {
+     "arm": "rate_0.1",
+     "rate": 0.1,
+     "train_pairs": 144968,
+     "train_positives": 21156,
+     "gbm_iterations": 300,
+     "fit_seconds": 2.2,
+     "auc": 0.7886177533064571,
+     "brier": 0.01494679529300363,
+     "log_loss": 0.07145623396935397,
+     "ece": 0.0051448706578956635,
+     "mean_predicted": 0.020423391065359436,
+     "share_found": 0.015278520407463771,
+     "auc_difference": -0.00412612268568302,
+     "auc_difference_ci95": [
+      -0.0053695424009110315,
+      -0.0027748102647913607
+     ],
+     "brier_difference": 0.00022761108966642442,
+     "brier_difference_ci95": [
+      0.00017875470842371554,
+      0.0002876818695972413
+     ]
+    },
+    {
+     "arm": "rate_0.05",
+     "rate": 0.05,
+     "train_pairs": 83203,
+     "train_positives": 21156,
+     "gbm_iterations": 136,
+     "fit_seconds": 1.0,
+     "auc": 0.7897909932441926,
+     "brier": 0.015052780424672157,
+     "log_loss": 0.07168540648550407,
+     "ece": 0.005297687497622248,
+     "mean_predicted": 0.020576207905086023,
+     "share_found": 0.015278520407463771,
+     "auc_difference": -0.0029528827479475828,
+     "auc_difference_ci95": [
+      -0.004432267570943574,
+      -0.0012904143187154713
+     ],
+     "brier_difference": 0.0003335962213349506,
+     "brier_difference_ci95": [
+      0.0002406941939783185,
+      0.00048069872441766593
+     ]
+    }
+   ]
+  },
+  {
+   "region": "us-ma",
+   "holdout_year": 2024,
+   "train_label_year": 2023,
+   "test_pairs": 2335067,
+   "test_new_records": 38358,
+   "inputs": [
+    "psi",
+    "detect",
+    "log_effort",
+    "gap",
+    "log_species_records",
+    "log_species_cells",
+    "log_cell_richness",
+    "land_water",
+    "land_developed",
+    "land_barren",
+    "land_forest",
+    "land_shrub_grass",
+    "land_agriculture",
+    "land_wetland",
+    "land_diversity",
+    "elev_mean",
+    "elev_sd",
+    "habitat_sdm_filled",
+    "group_code"
+   ],
+   "habitat": true,
+   "bootstrap": 200,
+   "arms": [
+    {
+     "arm": "all",
+     "rate": 1.0,
+     "train_pairs": 1901314,
+     "train_positives": 34413,
+     "gbm_iterations": 300,
+     "fit_seconds": 12.5,
+     "auc": 0.7925560130865844,
+     "brier": 0.015826239751351986,
+     "log_loss": 0.07485375752134187,
+     "ece": 0.005236303002721009,
+     "mean_predicted": 0.021663240645195505,
+     "share_found": 0.0164269376424745
+    },
+    {
+     "arm": "rate_0.5",
+     "rate": 0.5,
+     "train_pairs": 966535,
+     "train_positives": 34413,
+     "gbm_iterations": 300,
+     "fit_seconds": 6.7,
+     "auc": 0.792622681481402,
+     "brier": 0.015856341631054666,
+     "log_loss": 0.07494865419436599,
+     "ece": 0.00541985525110343,
+     "mean_predicted": 0.021846792893577927,
+     "share_found": 0.0164269376424745,
+     "auc_difference": 6.6668394817615e-05,
+     "auc_difference_ci95": [
+      -0.000670456560468688,
+      0.000604032444627739
+     ],
+     "brier_difference": 3.0101879702679885e-05,
+     "brier_difference_ci95": [
+      1.1636462533778317e-05,
+      5.189250222296986e-05
+     ]
+    },
+    {
+     "arm": "rate_0.25",
+     "rate": 0.25,
+     "train_pairs": 500758,
+     "train_positives": 34413,
+     "gbm_iterations": 300,
+     "fit_seconds": 3.5,
+     "auc": 0.7922273988696898,
+     "brier": 0.01588692759587202,
+     "log_loss": 0.07510479990113639,
+     "ece": 0.005714665395762992,
+     "mean_predicted": 0.022141603038237492,
+     "share_found": 0.0164269376424745,
+     "auc_difference": -0.0003286142168945627,
+     "auc_difference_ci95": [
+      -0.0010866117510159783,
+      0.0004407346732223155
+     ],
+     "brier_difference": 6.068784452003401e-05,
+     "brier_difference_ci95": [
+      4.411595247899866e-05,
+      7.913624866753654e-05
+     ]
+    },
+    {
+     "arm": "rate_0.1",
+     "rate": 0.1,
+     "train_pairs": 221138,
+     "train_positives": 34413,
+     "gbm_iterations": 300,
+     "fit_seconds": 3.4,
+     "auc": 0.7915973242725989,
+     "brier": 0.016001053638284097,
+     "log_loss": 0.07554781780287839,
+     "ece": 0.006710170272193804,
+     "mean_predicted": 0.023137107914668303,
+     "share_found": 0.0164269376424745,
+     "auc_difference": -0.000958688813985531,
+     "auc_difference_ci95": [
+      -0.0018148623056085916,
+      -0.00017389420871363748
+     ],
+     "brier_difference": 0.00017481388693211045,
+     "brier_difference_ci95": [
+      0.00014813693250519572,
+      0.00020276355808102148
+     ]
+    },
+    {
+     "arm": "rate_0.05",
+     "rate": 0.05,
+     "train_pairs": 127635,
+     "train_positives": 34413,
+     "gbm_iterations": 179,
+     "fit_seconds": 1.8,
+     "auc": 0.7890670108172146,
+     "brier": 0.016249367920339656,
+     "log_loss": 0.07646088548696821,
+     "ece": 0.007729629437826575,
+     "mean_predicted": 0.024156567080301075,
+     "share_found": 0.0164269376424745,
+     "auc_difference": -0.0034890022693697675,
+     "auc_difference_ci95": [
+      -0.004448514380720933,
+      -0.0024828068690015714
+     ],
+     "brier_difference": 0.0004231281689876694,
+     "brier_difference_ci95": [
+      0.000364395213297693,
+      0.00048827136564680366
+     ]
+    }
+   ]
+  },
+  {
+   "region": "us-ma",
+   "holdout_year": 2025,
+   "train_label_year": 2024,
+   "test_pairs": 2859367,
+   "test_new_records": 42660,
+   "inputs": [
+    "psi",
+    "detect",
+    "log_effort",
+    "gap",
+    "log_species_records",
+    "log_species_cells",
+    "log_cell_richness",
+    "land_water",
+    "land_developed",
+    "land_barren",
+    "land_forest",
+    "land_shrub_grass",
+    "land_agriculture",
+    "land_wetland",
+    "land_diversity",
+    "elev_mean",
+    "elev_sd",
+    "habitat_sdm_filled",
+    "group_code"
+   ],
+   "habitat": true,
+   "bootstrap": 200,
+   "arms": [
+    {
+     "arm": "all",
+     "rate": 1.0,
+     "train_pairs": 2335067,
+     "train_positives": 38358,
+     "gbm_iterations": 300,
+     "fit_seconds": 15.6,
+     "auc": 0.799811389850335,
+     "brier": 0.014398513988109384,
+     "log_loss": 0.06869592866534541,
+     "ece": 0.0035246177495546214,
+     "mean_predicted": 0.018444003753519834,
+     "share_found": 0.014919386003965213
+    },
+    {
+     "arm": "rate_0.5",
+     "rate": 0.5,
+     "train_pairs": 1186259,
+     "train_positives": 38358,
+     "gbm_iterations": 300,
+     "fit_seconds": 8.3,
+     "auc": 0.8005432723827152,
+     "brier": 0.01439372905154993,
+     "log_loss": 0.0686404146016678,
+     "ece": 0.003582761014140214,
+     "mean_predicted": 0.018502147018105427,
+     "share_found": 0.014919386003965213,
+     "auc_difference": 0.0007318825323802125,
+     "auc_difference_ci95": [
+      0.00024205936937268525,
+      0.001220719023726985
+     ],
+     "brier_difference": -4.784936559453987e-06,
+     "brier_difference_ci95": [
+      -1.747424390131755e-05,
+      8.192472532994947e-06
+     ]
+    },
+    {
+     "arm": "rate_0.25",
+     "rate": 0.25,
+     "train_pairs": 612541,
+     "train_positives": 38358,
+     "gbm_iterations": 300,
+     "fit_seconds": 4.3,
+     "auc": 0.7997980074280949,
+     "brier": 0.01441032546030103,
+     "log_loss": 0.06873626665655405,
+     "ece": 0.0037030360770735522,
+     "mean_predicted": 0.018622422081038766,
+     "share_found": 0.014919386003965213,
+     "auc_difference": -1.3382422240026948e-05,
+     "auc_difference_ci95": [
+      -0.0007195223130956635,
+      0.0006267354631965373
+     ],
+     "brier_difference": 1.181147219164562e-05,
+     "brier_difference_ci95": [
+      -1.5162710507765022e-06,
+      2.734356779018509e-05
+     ]
+    },
+    {
+     "arm": "rate_0.1",
+     "rate": 0.1,
+     "train_pairs": 268095,
+     "train_positives": 38358,
+     "gbm_iterations": 300,
+     "fit_seconds": 2.0,
+     "auc": 0.7993289799854397,
+     "brier": 0.01450249998452095,
+     "log_loss": 0.06911325424297553,
+     "ece": 0.004576120617650399,
+     "mean_predicted": 0.019495506621615616,
+     "share_found": 0.014919386003965213,
+     "auc_difference": -0.00048240986489522797,
+     "auc_difference_ci95": [
+      -0.0011994834726550385,
+      0.00015928410949188067
+     ],
+     "brier_difference": 0.00010398599641156525,
+     "brier_difference_ci95": [
+      7.577005127306175e-05,
+      0.0001292598727184521
+     ]
+    },
+    {
+     "arm": "rate_0.05",
+     "rate": 0.05,
+     "train_pairs": 153220,
+     "train_positives": 38358,
+     "gbm_iterations": 290,
+     "fit_seconds": 2.4,
+     "auc": 0.7976498587180327,
+     "brier": 0.014691166532000139,
+     "log_loss": 0.06983691541497782,
+     "ece": 0.005808476259515316,
+     "mean_predicted": 0.02072786226348053,
+     "share_found": 0.014919386003965213,
+     "auc_difference": -0.002161531132302219,
+     "auc_difference_ci95": [
+      -0.002993646930875818,
+      -0.001475656940351552
+     ],
+     "brier_difference": 0.0002926525438907545,
+     "brier_difference_ci95": [
+      0.0002462349045959213,
+      0.0003524516734873914
+     ]
+    }
+   ]
+  },
+  {
+   "region": "us-ma",
+   "holdout_year": 2026,
+   "train_label_year": 2025,
+   "test_pairs": 3409422,
+   "test_new_records": 47504,
+   "inputs": [
+    "psi",
+    "detect",
+    "log_effort",
+    "gap",
+    "log_species_records",
+    "log_species_cells",
+    "log_cell_richness",
+    "land_water",
+    "land_developed",
+    "land_barren",
+    "land_forest",
+    "land_shrub_grass",
+    "land_agriculture",
+    "land_wetland",
+    "land_diversity",
+    "elev_mean",
+    "elev_sd",
+    "habitat_sdm_filled",
+    "group_code"
+   ],
+   "habitat": true,
+   "bootstrap": 200,
+   "arms": [
+    {
+     "arm": "all",
+     "rate": 1.0,
+     "train_pairs": 2859367,
+     "train_positives": 42660,
+     "gbm_iterations": 300,
+     "fit_seconds": 19.1,
+     "auc": 0.8121279133624822,
+     "brier": 0.013388930646688777,
+     "log_loss": 0.0640583099233475,
+     "ece": 0.0025584245689645123,
+     "mean_predicted": 0.016491578047765312,
+     "share_found": 0.013933153478800805
+    },
+    {
+     "arm": "rate_0.5",
+     "rate": 0.5,
+     "train_pairs": 1450534,
+     "train_positives": 42660,
+     "gbm_iterations": 300,
+     "fit_seconds": 10.2,
+     "auc": 0.8111511728006752,
+     "brier": 0.013400467959418056,
+     "log_loss": 0.0641633399959133,
+     "ece": 0.0027301037618620086,
+     "mean_predicted": 0.016663257240662813,
+     "share_found": 0.013933153478800805,
+     "auc_difference": -0.0009767405618070768,
+     "auc_difference_ci95": [
+      -0.0015554082539232434,
+      -0.00040115312284671166
+     ],
+     "brier_difference": 1.1537312729278937e-05,
+     "brier_difference_ci95": [
+      3.7670339424871958e-06,
+      2.0087211006251032e-05
+     ]
+    },
+    {
+     "arm": "rate_0.25",
+     "rate": 0.25,
+     "train_pairs": 746691,
+     "train_positives": 42660,
+     "gbm_iterations": 300,
+     "fit_seconds": 5.2,
+     "auc": 0.8119313111994588,
+     "brier": 0.01340581124175639,
+     "log_loss": 0.06413418471232754,
+     "ece": 0.002684608195524926,
+     "mean_predicted": 0.016617761674325732,
+     "share_found": 0.013933153478800805,
+     "auc_difference": -0.00019660216302341826,
+     "auc_difference_ci95": [
+      -0.0007932027150653137,
+      0.000374363219058016
+     ],
+     "brier_difference": 1.6880595067611873e-05,
+     "brier_difference_ci95": [
+      9.296275262439968e-06,
+      2.413110676699887e-05
+     ]
+    },
+    {
+     "arm": "rate_0.1",
+     "rate": 0.1,
+     "train_pairs": 323975,
+     "train_positives": 42660,
+     "gbm_iterations": 300,
+     "fit_seconds": 2.4,
+     "auc": 0.8115427158497229,
+     "brier": 0.01345106723615736,
+     "log_loss": 0.0643411472861474,
+     "ece": 0.0033370803534120636,
+     "mean_predicted": 0.01727023383221287,
+     "share_found": 0.013933153478800805,
+     "auc_difference": -0.0005851975127593168,
+     "auc_difference_ci95": [
+      -0.0012258921340316642,
+      0.00012594810653317488
+     ],
+     "brier_difference": 6.213658946858241e-05,
+     "brier_difference_ci95": [
+      5.131569900331465e-05,
+      7.247614790229186e-05
+     ]
+    },
+    {
+     "arm": "rate_0.05",
+     "rate": 0.05,
+     "train_pairs": 183017,
+     "train_positives": 42660,
+     "gbm_iterations": 300,
+     "fit_seconds": 2.9,
+     "auc": 0.8106065358880467,
+     "brier": 0.013635435813350584,
+     "log_loss": 0.06501374346912187,
+     "ece": 0.004665117510267305,
+     "mean_predicted": 0.01859827098906811,
+     "share_found": 0.013933153478800805,
+     "auc_difference": -0.0015213774744355923,
+     "auc_difference_ci95": [
+      -0.0022410318909272197,
+      -0.0006854876847887325
+     ],
+     "brier_difference": 0.0002465051666618069,
+     "brier_difference_ci95": [
+      0.0002132844109297427,
+      0.00027145622566470583
+     ]
+    }
+   ]
+  },
+  {
+   "region": "us-md",
+   "holdout_year": 2024,
+   "train_label_year": 2023,
+   "test_pairs": 1750423,
+   "test_new_records": 29390,
+   "inputs": [
+    "psi",
+    "detect",
+    "log_effort",
+    "gap",
+    "log_species_records",
+    "log_species_cells",
+    "log_cell_richness",
+    "land_water",
+    "land_developed",
+    "land_barren",
+    "land_forest",
+    "land_shrub_grass",
+    "land_agriculture",
+    "land_wetland",
+    "land_diversity",
+    "elev_mean",
+    "elev_sd",
+    "habitat_sdm_filled",
+    "group_code"
+   ],
+   "habitat": true,
+   "bootstrap": 200,
+   "arms": [
+    {
+     "arm": "all",
+     "rate": 1.0,
+     "train_pairs": 1440006,
+     "train_positives": 28175,
+     "gbm_iterations": 300,
+     "fit_seconds": 10.2,
+     "auc": 0.7823721041531743,
+     "brier": 0.01620500234489666,
+     "log_loss": 0.07687312078266642,
+     "ece": 0.005507821448827211,
+     "mean_predicted": 0.02229804872531981,
+     "share_found": 0.016790227276492597
+    },
+    {
+     "arm": "rate_0.5",
+     "rate": 0.5,
+     "train_pairs": 733427,
+     "train_positives": 28175,
+     "gbm_iterations": 300,
+     "fit_seconds": 5.3,
+     "auc": 0.7826214392422156,
+     "brier": 0.016233864922440448,
+     "log_loss": 0.07695770316825266,
+     "ece": 0.005796846320516756,
+     "mean_predicted": 0.02258707359700935,
+     "share_found": 0.016790227276492597,
+     "auc_difference": 0.00024933508904134705,
+     "auc_difference_ci95": [
+      -0.0005555651648640469,
+      0.0009476996496654345
+     ],
+     "brier_difference": 2.8862577543788126e-05,
+     "brier_difference_ci95": [
+      1.3486766761660208e-05,
+      4.1067550227627795e-05
+     ]
+    },
+    {
+     "arm": "rate_0.25",
+     "rate": 0.25,
+     "train_pairs": 380815,
+     "train_positives": 28175,
+     "gbm_iterations": 300,
+     "fit_seconds": 2.9,
+     "auc": 0.7832889748639131,
+     "brier": 0.01623820919473493,
+     "log_loss": 0.07696242884579008,
+     "ece": 0.005906033393134162,
+     "mean_predicted": 0.02269626066962676,
+     "share_found": 0.016790227276492597,
+     "auc_difference": 0.0009168707107388707,
+     "auc_difference_ci95": [
+      4.075222604285612e-06,
+      0.0017715899955263682
+     ],
+     "brier_difference": 3.32068498382701e-05,
+     "brier_difference_ci95": [
+      1.6630998715773915e-05,
+      4.798004250044456e-05
+     ]
+    },
+    {
+     "arm": "rate_0.1",
+     "rate": 0.1,
+     "train_pairs": 168878,
+     "train_positives": 28175,
+     "gbm_iterations": 300,
+     "fit_seconds": 2.7,
+     "auc": 0.7808098593429902,
+     "brier": 0.016418382807652485,
+     "log_loss": 0.07781506164972553,
+     "ece": 0.007473774494758448,
+     "mean_predicted": 0.024264001771251046,
+     "share_found": 0.016790227276492597,
+     "auc_difference": -0.001562244810184077,
+     "auc_difference_ci95": [
+      -0.002550827842916134,
+      -0.0006970084920454365
+     ],
+     "brier_difference": 0.00021338046275582584,
+     "brier_difference_ci95": [
+      0.0001764545043234758,
+      0.0002514753335437293
+     ]
+    },
+    {
+     "arm": "rate_0.05",
+     "rate": 0.05,
+     "train_pairs": 98817,
+     "train_positives": 28175,
+     "gbm_iterations": 154,
+     "fit_seconds": 1.4,
+     "auc": 0.7797001208426421,
+     "brier": 0.016547751519718403,
+     "log_loss": 0.07829211536145235,
+     "ece": 0.008075533240991146,
+     "mean_predicted": 0.024865760517483744,
+     "share_found": 0.016790227276492597,
+     "auc_difference": -0.0026719833105322,
+     "auc_difference_ci95": [
+      -0.0037454714460084582,
+      -0.0017088829787956586
+     ],
+     "brier_difference": 0.0003427491748217437,
+     "brier_difference_ci95": [
+      0.0002929668121804097,
+      0.000384647687433583
+     ]
+    }
+   ]
+  },
+  {
+   "region": "us-md",
+   "holdout_year": 2025,
+   "train_label_year": 2024,
+   "test_pairs": 2132395,
+   "test_new_records": 34699,
+   "inputs": [
+    "psi",
+    "detect",
+    "log_effort",
+    "gap",
+    "log_species_records",
+    "log_species_cells",
+    "log_cell_richness",
+    "land_water",
+    "land_developed",
+    "land_barren",
+    "land_forest",
+    "land_shrub_grass",
+    "land_agriculture",
+    "land_wetland",
+    "land_diversity",
+    "elev_mean",
+    "elev_sd",
+    "habitat_sdm_filled",
+    "group_code"
+   ],
+   "habitat": true,
+   "bootstrap": 200,
+   "arms": [
+    {
+     "arm": "all",
+     "rate": 1.0,
+     "train_pairs": 1750423,
+     "train_positives": 29390,
+     "gbm_iterations": 300,
+     "fit_seconds": 12.2,
+     "auc": 0.7908968862592958,
+     "brier": 0.015641321086394745,
+     "log_loss": 0.0738966753567893,
+     "ece": 0.0022257616332974585,
+     "mean_predicted": 0.01849807515869965,
+     "share_found": 0.016272313525402187
+    },
+    {
+     "arm": "rate_0.5",
+     "rate": 0.5,
+     "train_pairs": 889452,
+     "train_positives": 29390,
+     "gbm_iterations": 300,
+     "fit_seconds": 6.5,
+     "auc": 0.7914550986082358,
+     "brier": 0.015625698692430127,
+     "log_loss": 0.07380959804389241,
+     "ece": 0.0020656847175235258,
+     "mean_predicted": 0.018337998242925712,
+     "share_found": 0.016272313525402187,
+     "auc_difference": 0.0005582123489400459,
+     "auc_difference_ci95": [
+      -0.00015346296678356297,
+      0.0013830775888603044
+     ],
+     "brier_difference": -1.562239396461773e-05,
+     "brier_difference_ci95": [
+      -3.761024065605128e-05,
+      -4.08562174644164e-07
+     ]
+    },
+    {
+     "arm": "rate_0.25",
+     "rate": 0.25,
+     "train_pairs": 459665,
+     "train_positives": 29390,
+     "gbm_iterations": 300,
+     "fit_seconds": 3.5,
+     "auc": 0.7909392650369851,
+     "brier": 0.01565866950218202,
+     "log_loss": 0.07396552564089912,
+     "ece": 0.002461480614502324,
+     "mean_predicted": 0.01873379413990451,
+     "share_found": 0.016272313525402187,
+     "auc_difference": 4.237877768931142e-05,
+     "auc_difference_ci95": [
+      -0.0007385415212334878,
+      0.000821222157464241
+     ],
+     "brier_difference": 1.73484157872765e-05,
+     "brier_difference_ci95": [
+      -3.8880893883028113e-07,
+      3.775703150107586e-05
+     ]
+    },
+    {
+     "arm": "rate_0.1",
+     "rate": 0.1,
+     "train_pairs": 201024,
+     "train_positives": 29390,
+     "gbm_iterations": 300,
+     "fit_seconds": 3.2,
+     "auc": 0.7896539601754483,
+     "brier": 0.015731322982274563,
+     "log_loss": 0.07431363514675753,
+     "ece": 0.0033673098071111476,
+     "mean_predicted": 0.019639623332513338,
+     "share_found": 0.016272313525402187,
+     "auc_difference": -0.001242926083847462,
+     "auc_difference_ci95": [
+      -0.002135734074600443,
+      -0.0003211426350308686
+     ],
+     "brier_difference": 9.000189587981752e-05,
+     "brier_difference_ci95": [
+      7.316941387057315e-05,
+      0.00010599620658891039
+     ]
+    },
+    {
+     "arm": "rate_0.05",
+     "rate": 0.05,
+     "train_pairs": 115479,
+     "train_positives": 29390,
+     "gbm_iterations": 208,
+     "fit_seconds": 1.7,
+     "auc": 0.7895904693122281,
+     "brier": 0.015851271044028534,
+     "log_loss": 0.07469637244721712,
+     "ece": 0.0041124808695337505,
+     "mean_predicted": 0.020384794394935936,
+     "share_found": 0.016272313525402187,
+     "auc_difference": -0.001306416947067679,
+     "auc_difference_ci95": [
+      -0.002242037257292906,
+      -0.0004255886167431166
+     ],
+     "brier_difference": 0.00020994995763378918,
+     "brier_difference_ci95": [
+      0.00017606466178648412,
+      0.00024629779083397516
+     ]
+    }
+   ]
+  },
+  {
+   "region": "us-md",
+   "holdout_year": 2026,
+   "train_label_year": 2025,
+   "test_pairs": 2411635,
+   "test_new_records": 35838,
+   "inputs": [
+    "psi",
+    "detect",
+    "log_effort",
+    "gap",
+    "log_species_records",
+    "log_species_cells",
+    "log_cell_richness",
+    "land_water",
+    "land_developed",
+    "land_barren",
+    "land_forest",
+    "land_shrub_grass",
+    "land_agriculture",
+    "land_wetland",
+    "land_diversity",
+    "elev_mean",
+    "elev_sd",
+    "habitat_sdm_filled",
+    "group_code"
+   ],
+   "habitat": true,
+   "bootstrap": 200,
+   "arms": [
+    {
+     "arm": "all",
+     "rate": 1.0,
+     "train_pairs": 2132395,
+     "train_positives": 34699,
+     "gbm_iterations": 300,
+     "fit_seconds": 15.5,
+     "auc": 0.8004334034846361,
+     "brier": 0.01429601449903451,
+     "log_loss": 0.0682676435969625,
+     "ece": 0.003435565242181645,
+     "mean_predicted": 0.01829602298143323,
+     "share_found": 0.014860457739251586
+    },
+    {
+     "arm": "rate_0.5",
+     "rate": 0.5,
+     "train_pairs": 1082680,
+     "train_positives": 34699,
+     "gbm_iterations": 300,
+     "fit_seconds": 8.2,
+     "auc": 0.8011727756347217,
+     "brier": 0.014311693738119313,
+     "log_loss": 0.0683011699526417,
+     "ece": 0.003712355882902503,
+     "mean_predicted": 0.01857281362215409,
+     "share_found": 0.014860457739251586,
+     "auc_difference": 0.000739372150085571,
+     "auc_difference_ci95": [
+      -8.84224746519807e-05,
+      0.0014714123479486836
+     ],
+     "brier_difference": 1.5679239084803384e-05,
+     "brier_difference_ci95": [
+      5.074770747186263e-06,
+      2.6521053983792624e-05
+     ]
+    },
+    {
+     "arm": "rate_0.25",
+     "rate": 0.25,
+     "train_pairs": 558889,
+     "train_positives": 34699,
+     "gbm_iterations": 300,
+     "fit_seconds": 4.3,
+     "auc": 0.8019885762272204,
+     "brier": 0.014304522893648763,
+     "log_loss": 0.06823728977225525,
+     "ece": 0.003756758688440708,
+     "mean_predicted": 0.018617216427692294,
+     "share_found": 0.014860457739251586,
+     "auc_difference": 0.001555172742584321,
+     "auc_difference_ci95": [
+      0.0005515995940726742,
+      0.002439874723479777
+     ],
+     "brier_difference": 8.508394614253553e-06,
+     "brier_difference_ci95": [
+      -2.780401044418174e-06,
+      2.2894019980009788e-05
+     ]
+    },
+    {
+     "arm": "rate_0.1",
+     "rate": 0.1,
+     "train_pairs": 243935,
+     "train_positives": 34699,
+     "gbm_iterations": 300,
+     "fit_seconds": 2.0,
+     "auc": 0.8001805079450761,
+     "brier": 0.014394793458962349,
+     "log_loss": 0.06870069208122681,
+     "ece": 0.0046379038432555605,
+     "mean_predicted": 0.01949836158250715,
+     "share_found": 0.014860457739251586,
+     "auc_difference": -0.000252895539559983,
+     "auc_difference_ci95": [
+      -0.0012772164837444506,
+      0.0007691723512946336
+     ],
+     "brier_difference": 9.877895992783936e-05,
+     "brier_difference_ci95": [
+      7.757670923516981e-05,
+      0.00011858308127329987
+     ]
+    },
+    {
+     "arm": "rate_0.05",
+     "rate": 0.05,
+     "train_pairs": 139493,
+     "train_positives": 34699,
+     "gbm_iterations": 300,
+     "fit_seconds": 2.3,
+     "auc": 0.8000082469139707,
+     "brier": 0.014710034333576738,
+     "log_loss": 0.06972381753234785,
+     "ece": 0.0065656498446083665,
+     "mean_predicted": 0.021426107583859957,
+     "share_found": 0.014860457739251586,
+     "auc_difference": -0.00042515657066544144,
+     "auc_difference_ci95": [
+      -0.0015476738067293687,
+      0.0006308326977736123
+     ],
+     "brier_difference": 0.00041401983454222857,
+     "brier_difference_ci95": [
+      0.0003683016131931265,
+      0.00046323605193533934
+     ]
+    }
+   ]
+  }
+ ],
+ "memory": {
+  "setup": "18 December 2026, 15-core laptop, POLARS_MAX_THREADS=4 OMP_NUM_THREADS=4, all records 2017-2026, habitat on, no common names, learned ranker included, /usr/bin/time -l",
+  "us-nj": [
+   {
+    "job": "refresh before the change (trains in the nightly job)",
+    "negative_rate": 1.0,
+    "seconds": 468.0,
+    "max_resident_gb": 3.98,
+    "peak_footprint_gb": 4.57
+   },
+   {
+    "job": "weekly train",
+    "negative_rate": 0.25,
+    "seconds": 377.5,
+    "max_resident_gb": 4.36,
+    "peak_footprint_gb": 4.24
+   },
+   {
+    "job": "weekly train",
+    "negative_rate": 1.0,
+    "seconds": 413.1,
+    "max_resident_gb": 5.04,
+    "peak_footprint_gb": 4.98
+   },
+   {
+    "job": "nightly refresh, scoring only",
+    "negative_rate": 0.25,
+    "seconds": 26.1,
+    "max_resident_gb": 3.17,
+    "peak_footprint_gb": 3.08
+   }
+  ],
+  "us-ma": [
+   {
+    "job": "refresh before the change (trains in the nightly job)",
+    "negative_rate": 1.0,
+    "seconds": 1044.7,
+    "max_resident_gb": 6.75,
+    "peak_footprint_gb": 9.67
+   },
+   {
+    "job": "weekly train",
+    "negative_rate": 0.25,
+    "seconds": 846.6,
+    "max_resident_gb": 5.9,
+    "peak_footprint_gb": 7.79
+   },
+   {
+    "job": "weekly train",
+    "negative_rate": 1.0,
+    "seconds": 998.2,
+    "max_resident_gb": 5.92,
+    "peak_footprint_gb": 8.1
+   },
+   {
+    "job": "nightly refresh, scoring only",
+    "negative_rate": 0.25,
+    "seconds": 40.7,
+    "max_resident_gb": 4.93,
+    "peak_footprint_gb": 4.83
+   }
+  ],
+  "us-nj_quests": {
+   "same_quests_of_3000_rate_0.25_vs_all_pairs": 1320,
+   "same_quests_of_3000_new_code_all_pairs_vs_before": 3000,
+   "mean_p_find_quests_all_pairs": 0.1475,
+   "mean_p_find_quests_rate_0.25": 0.1617
+  }
+ }
+}

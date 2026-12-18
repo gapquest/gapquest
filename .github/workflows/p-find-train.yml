@@ -1,0 +1,87 @@
+name: Weekly p_find training
+
+# Trains the `p_find` model for each region (with habitat inputs when the region
+# has a habitat table), runs the promotion gates and registers the model that passed
+# in the MLflow registry (`gapquest-p-find-<region>`, alias `champion`), with its
+# gate results and input list. The nightly data refresh (data-refresh.yml) loads
+# that model and only scores; it trains on its own only when there is no champion,
+# when the champion is more than 14 days old or when its inputs no longer match
+# (docs/mlops.md, "Weekly training, nightly scoring").
+#
+# Records: the ones the nightly refresh saved in the Actions cache. Needs MLflow
+# (the MLFLOW_S3_* secrets and DATABASE_URL); without them the job does nothing.
+on:
+  schedule:
+    - cron: "41 3 * * 6" # Saturdays, 03:41 UTC, before that day's nightly refresh
+  workflow_dispatch:
+    inputs:
+      region:
+        description: Region slug (empty = all regions)
+        default: ""
+
+permissions:
+  contents: read
+
+# Same group as the nightly refresh and the monthly download: never at the same time,
+# so the Supabase pooler and MLflow limits hold.
+concurrency:
+  group: gbif-data-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  GAPQUEST_MLFLOW_DATABASE: mlflow
+  GAPQUEST_MLFLOW_ARTIFACTS: s3://mlflow
+  MLFLOW_S3_ENDPOINT_URL: ${{ vars.EXPO_PUBLIC_SUPABASE_URL }}/storage/v1/s3
+  AWS_DEFAULT_REGION: us-east-1
+  MLFLOW_DISABLE_AGENT_HINT: "1"
+  # The Supabase pooler allows 15 clients per database; NullPool opens a connection
+  # only while MLflow is writing.
+  MLFLOW_SQLALCHEMYSTORE_POOLCLASS: NullPool
+
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.MLFLOW_S3_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.MLFLOW_S3_SECRET_ACCESS_KEY }}
+    strategy:
+      fail-fast: false
+      # One region at a time: memory, and the pooler's client limit.
+      max-parallel: 1
+      matrix:
+        region: ${{ fromJSON(inputs.region && format('["{0}"]', inputs.region) || '["us-nj", "us-ma", "us-md"]') }}
+    steps:
+      - uses: actions/checkout@v4
+        if: env.DATABASE_URL != '' && env.AWS_ACCESS_KEY_ID != ''
+      - uses: astral-sh/setup-uv@v6
+        if: env.DATABASE_URL != '' && env.AWS_ACCESS_KEY_ID != ''
+        with:
+          python-version: "3.12"
+      - if: env.DATABASE_URL != '' && env.AWS_ACCESS_KEY_ID != ''
+        run: uv sync --locked --all-packages --extra tracking
+      # The records the nightly refresh used last.
+      - name: Restore records
+        id: records
+        if: env.DATABASE_URL != '' && env.AWS_ACCESS_KEY_ID != ''
+        uses: actions/cache/restore@v4
+        with:
+          path: data/processed/${{ matrix.region }}/records.parquet
+          key: gbif-records-${{ matrix.region }}-${{ github.run_id }}
+          restore-keys: gbif-records-${{ matrix.region }}-
+      - name: Train, gate and register
+        if: steps.records.outputs.cache-matched-key != ''
+        run: |
+          uv run gapquest-jobs mlflow-init
+          uv run gapquest-jobs train --region "${{ matrix.region }}" --track \
+            --out "data/processed/${{ matrix.region }}/p_find.json"
+      - name: Summary
+        if: steps.records.outputs.cache-matched-key != ''
+        run: |
+          {
+            echo "### p_find for ${{ matrix.region }}"
+            echo '```json'
+            cat "data/processed/${{ matrix.region }}/p_find.json"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

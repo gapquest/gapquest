@@ -94,13 +94,19 @@ class Calibrator:
         return self.model.predict_proba(_logit(s).reshape(-1, 1))[:, 1]
 
 
-def fit_calibrator(scores, labels, method: str = "platt") -> Calibrator:
+def fit_calibrator(scores, labels, method: str = "platt", weights=None) -> Calibrator:
+    """Fit a calibration map; `weights` are the sampled pairs' inverse-probability
+    weights (learned.sample_negatives), if any."""
     s = np.asarray(scores, dtype=float)
     y = np.asarray(labels, dtype=int)
     if method in ("isotonic", "centred"):
-        model = IsotonicRegression(y_min=0.0, y_max=1.0, out_of_bounds="clip").fit(s, y)
+        model = IsotonicRegression(y_min=0.0, y_max=1.0, out_of_bounds="clip").fit(
+            s, y, sample_weight=weights
+        )
     elif method == "platt":
-        model = LogisticRegression(C=1e6, max_iter=1000).fit(_logit(s).reshape(-1, 1), y)
+        model = LogisticRegression(C=1e6, max_iter=1000).fit(
+            _logit(s).reshape(-1, 1), y, sample_weight=weights
+        )
     else:
         raise ValueError(f"unknown calibration method {method!r}")
     return Calibrator(method, model)

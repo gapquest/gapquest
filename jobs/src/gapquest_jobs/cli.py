@@ -6,6 +6,7 @@ import argparse
 import json
 import logging
 import os
+import tempfile
 import time
 from datetime import date
 from pathlib import Path
@@ -22,7 +23,7 @@ from .detectability import (
     detectability_report,
     format_detectability,
 )
-from .evaluate import EvalConfig, add_features, evaluate, format_report
+from .evaluate import EvalConfig, evaluate, format_report
 from .gaps import GapParams, cell_summary, score_gaps
 from .gbif import fetch_region, fetch_vernacular_names
 from .habitat import (
@@ -34,12 +35,19 @@ from .habitat import (
     load_habitat,
 )
 from .inaturalist import update_grades
-from .predict import HABITAT_SPECIES_MODEL, TRUSTED_TYPES, predict_p_find, train_p_find
+from .predict import (
+    HABITAT_SPECIES_MODEL,
+    TRUSTED_TYPES,
+    predict_p_find,
+    served_inputs,
+    train_p_find,
+)
 from .promotion import GateResult, habitat_gate, promotion_gate
 from .quests import build_quests, write_outputs
 from .ranker import PARAMS as RANKER_PARAMS
 from .ranker import build_queries, format_ranker_test, ranker_test, train_ranker
 from .regions import REGIONS, get_region
+from .registry import load_champion, record_ranker, record_training
 from .reports import DEFAULT_DB as REPORTS_DB
 from .reports import export_darwin_core, load_reports, targeted_detectability
 from .spatial_cv import BLOCK_KM, FOLDS, format_spatial, spatial_report
@@ -52,6 +60,16 @@ from .validate import (
 )
 
 log = logging.getLogger("gapquest_jobs")
+
+
+def peak_memory_gb() -> float:
+    """Peak resident memory of this process so far, in GB (macOS reports bytes,
+    Linux kilobytes)."""
+    import resource
+    import sys
+
+    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    return peak / (1e9 if sys.platform == "darwin" else 1e6)
 
 
 def _records(args: argparse.Namespace, region) -> tuple[pl.DataFrame, Path]:
@@ -251,15 +269,12 @@ def refresh(args: argparse.Namespace) -> None:
             _outputs(s, {"rows": gaps.height})
         model_info = None
         model = None
+        ranker_run = None
         habitat = None if args.no_habitat else load_habitat(region.slug)
         if habitat is None:
             log.info("no habitat table for %s: p_find without habitat inputs", region.slug)
         if not args.no_model:
-            with t.span("train_p_find") as s:
-                model = train_p_find(records, lat0, params)
-                _outputs(s, model.summary() if model is not None else {"model": None})
-        if model is not None:
-            model, model_info = _gate_p_find(model, records, region, params, habitat, gaps, t)
+            model, model_info, ranker_run = _p_find_model(args, records, region, params, habitat, t)
         notes = habitat if model is not None and model.habitat is not None else None
         if model:
             with t.span("predict_p_find") as s:
@@ -325,16 +340,153 @@ def refresh(args: argparse.Namespace) -> None:
         log.info("wrote %d quests to %s", quests.height, out)
         if model and not args.no_ranker:
             with t.span("nightly_ranker", {"label_year": model.label_year}) as s:
-                _, ranker_gate = nightly_ranker(records, region, model.label_year, out_dir, t)
+                ranker_gate = _ranker(records, region, model.label_year, out_dir, t, ranker_run)
                 _outputs(s, ranker_gate.to_dict())
         elif (out_dir / "ranker.json").exists():
             # No p_find (or ranker switched off): the learned ranker cannot be served.
             (out_dir / "ranker.json").unlink()
             log.info("removed stale %s", out_dir / "ranker.json")
         _outputs(root, {"quests": quests.height, "p_find": model is not None})
+        t.metrics({"peak_memory_gb": peak_memory_gb()})
+        log.info("peak memory %.2f GB", peak_memory_gb())
 
 
-def _gate_p_find(model, records, region, params, habitat, gaps, t: Tracker):
+def run_train(args: argparse.Namespace) -> None:
+    """Weekly: train `p_find` (with habitat when the region has a habitat table), run
+    the promotion gates and, with --track, register the model that passed as the
+    region's champion for the nightly refresh to load (registry.py)."""
+    region = get_region(args.region)
+    path = Path(args.records or f"data/processed/{region.slug}/records.parquet")
+    records = pl.read_parquet(path)
+    habitat = None if args.no_habitat else load_habitat(region.slug)
+    if habitat is None:
+        log.info("no habitat table for %s: p_find without habitat inputs", region.slug)
+    params = GapParams()
+    t = args.tracker
+    with (
+        t.run(f"gapquest/{region.slug}/train", "train", _data_tags(region, path, records)),
+        t.span("train", {"region": region.slug, "records": records.height}),
+    ):
+        t.params(params.__dict__, "gap")
+        t.params({"negative_rate": args.negative_rate}, "p_find")
+        start = time.monotonic()
+        model, info = _train_and_gate(records, region, params, habitat, t, args.negative_rate)
+        if model is not None and not args.no_ranker:
+            # The learned ranker is trained and gated with the weekly model too; the
+            # nightly refresh fetches its ranker.json from this run.
+            with tempfile.TemporaryDirectory() as tmp:
+                _, gate = nightly_ranker(records, region, model.label_year, Path(tmp), t)
+            if t.enabled:
+                record_ranker(region.slug, t.run_id if gate.passed else "")
+        seconds = time.monotonic() - start
+        t.metrics({"train_seconds": seconds, "peak_memory_gb": peak_memory_gb()})
+        if info is not None:
+            t.report(info, "p_find.json")
+    outcome = "not served" if model is None else "registered" if t.enabled else "passed"
+    log.info("p_find %s in %.0f s, peak memory %.2f GB", outcome, seconds, peak_memory_gb())
+    _write(info or {"model": None}, args.out)
+
+
+def run_negative_sampling(args: argparse.Namespace) -> None:
+    from .negative_sampling import format_sampling, sampling_report
+
+    region = get_region(args.region)
+    records, path = _records(args, region)
+    years = [int(y) for y in args.holdout_years.split(",")]
+    rates = tuple(float(r) for r in args.rates.split(","))
+    habitat = None if args.no_habitat else load_habitat(region.slug)
+    t = args.tracker
+    reports = []
+    for year in years:
+        with t.run(
+            f"gapquest/{region.slug}/negative-sampling",
+            f"negative-sampling-{year}",
+            _data_tags(region, path, records),
+        ):
+            cfg = EvalConfig(holdout_year=year, bootstrap=args.bootstrap)
+            report = {
+                "region": region.slug,
+                **sampling_report(records, region.center[0], cfg, rates, habitat),
+            }
+            t.params({"holdout_year": year, "rates": args.rates, "habitat": habitat is not None})
+            for arm in report["arms"]:
+                t.metrics({k: v for k, v in arm.items() if isinstance(v, int | float)}, arm["arm"])
+            t.report(report, "report.json")
+        print(format_sampling(report), flush=True)
+        reports.append(report)
+    _write(reports if len(reports) > 1 else reports[0], args.out)
+
+
+def _p_find_model(args, records, region, params, habitat, t: Tracker):
+    """Tonight's `p_find` model and its summary: the weekly champion from the MLflow
+    registry (registry.py) when it can be served; else trained and gated here, as
+    the weekly job does. The path taken is logged and tagged `p_find_source`."""
+    if t.enabled and not args.train:
+        with t.span("load_p_find") as s:
+            loaded = load_champion(region.slug, served_inputs(habitat is not None), habitat)
+            _outputs(s, {"reason": loaded.reason})
+        if loaded.model is not None or loaded.serve_none:
+            served = loaded.model
+            kind = (
+                "none" if served is None else "habitat" if served.habitat is not None else "learned"
+            )
+            log.info("p_find from the registry (%s): %s", kind, loaded.reason)
+            t.tags({"p_find_source": "registry", "p_find": kind})
+            if served is not None:
+                t.params(served.summary(), "model")
+                t.params({"registry_version": loaded.info["registry_version"]}, "p_find")
+            return served, loaded.info, loaded.ranker_run_id or ""
+        reason = loaded.reason
+    else:
+        reason = "tracking is off" if not t.enabled else "--train"
+    log.info("p_find: training here (%s)", reason)
+    t.tags({"p_find_source": "train", "p_find_fallback": reason})
+    return (*_train_and_gate(records, region, params, habitat, t), None)
+
+
+def _ranker(records, region, label_year, out_dir: Path, t: Tracker, run_id: str | None):
+    """The learned ranker for tonight's quests. With the weekly champion (`run_id` not
+    None), the ranker the weekly job trained and gated with it: its `ranker.json` from
+    that MLflow run, or none if it failed its gate (`run_id` empty). Otherwise it is
+    gated and trained here (`nightly_ranker`)."""
+    if run_id is None:
+        gate = nightly_ranker(records, region, label_year, out_dir, t)[1]
+        if t.enabled:  # serve it on the nights until the next weekly training
+            record_ranker(region.slug, t.run_id if gate.passed else "")
+        return gate
+    path = out_dir / "ranker.json"
+    if not run_id:
+        path.unlink(missing_ok=True)
+        log.info("the weekly learned ranker did not pass its gate: the API keeps VOI")
+        return GateResult(False, ["weekly ranker gate failed"])
+    import mlflow
+
+    model = mlflow.artifacts.load_dict(f"runs:/{run_id}/ranker.json")
+    path.write_text(json.dumps(model, separators=(",", ":")))
+    t.tags({"ranker_source": "registry"})
+    log.info("learned ranker from the weekly run %s; wrote %s", run_id, path)
+    return GateResult(True, [], dict(model.get("gate", {}).get("metrics", {})))
+
+
+def _train_and_gate(
+    records, region, params, habitat, t: Tracker, negative_rate: float = learned.NEGATIVE_RATE
+):
+    """Train `p_find`, run the promotion gates and, with tracking, register the model
+    that passed as the region's champion. Returns (model or None, summary)."""
+    with t.span("train_p_find") as s:
+        model = train_p_find(records, region.center[0], params, negative_rate=negative_rate)
+        _outputs(s, model.summary() if model is not None else {"model": None})
+    if model is None:
+        return None, None
+    model, info = _gate_p_find(model, records, region, params, habitat, t)
+    if t.enabled:
+        record_training(
+            region.slug, info, model is not None, info.get("registry_version"), t.run_id
+        )
+    return model, info
+
+
+def _gate_p_find(model, records, region, params, habitat, t: Tracker):
     """Run the promotion gates on the latest label year and return the model to serve
     (or None: quests fall back to the gap score) and its summary for quests.json.
 
@@ -348,7 +500,9 @@ def _gate_p_find(model, records, region, params, habitat, gaps, t: Tracker):
     candidate = "habitat_sdm_gbm" if sdm else "habitat_gbm"
     with t.span("promotion_gate", {"holdout_year": model.label_year}) as s:
         start = time.monotonic()
-        cfg = EvalConfig(holdout_year=model.label_year, params=params)
+        cfg = EvalConfig(
+            holdout_year=model.label_year, params=params, negative_rate=model.negative_rate
+        )
         report = evaluate(records, lat0, cfg, habitat, habitat_sdm=sdm)
         gate = promotion_gate(report)
         hgate = habitat_gate(report, candidate) if habitat is not None else None
@@ -373,7 +527,14 @@ def _gate_p_find(model, records, region, params, habitat, gaps, t: Tracker):
     if hgate is not None and hgate.passed:
         log.info("habitat gate passed: %s", hgate.metrics)
         with t.span("train_p_find_habitat") as s:
-            challenger = train_p_find(records, lat0, params, habitat=habitat, species_model=sdm)
+            challenger = train_p_find(
+                records,
+                lat0,
+                params,
+                habitat=habitat,
+                species_model=sdm,
+                negative_rate=model.negative_rate,
+            )
             _outputs(s, challenger.summary() if challenger is not None else {"model": None})
         if challenger is not None:
             model, served_gate = challenger, hgate
@@ -392,12 +553,10 @@ def _gate_p_find(model, records, region, params, habitat, gaps, t: Tracker):
     log.info("promotion gate passed: %s", served_gate.metrics)
     t.tags({"p_find": "habitat" if model.habitat is not None else "learned"})
     info = {**model.summary(), "gate": gate.to_dict(), "habitat_gate": hgate and hgate.to_dict()}
-    head = add_features(gaps.head(5), records, lat0, params.cell_km)
-    example = model.features(model.prepare(head, records, lat0, params.cell_km))
     version = t.model(
         model.estimator,
         "p_find",
-        input_example=example,
+        input_example=model.example,
         registered_name=f"gapquest-p-find-{region.slug}",
         alias="champion",
         trusted_types=TRUSTED_TYPES,
@@ -784,7 +943,54 @@ def main(argv: list[str] | None = None) -> None:
         action="store_true",
         help="skip the learned ranker's gate and training (no ranker.json)",
     )
+    r.add_argument(
+        "--train",
+        action="store_true",
+        help="train and gate p_find here even when the weekly champion can be served",
+    )
     r.set_defaults(func=refresh)
+    tr = sub.add_parser(
+        "train",
+        parents=[common],
+        help="weekly: train and gate p_find, register the champion (with --track)",
+    )
+    tr.add_argument("--region", default="us-nj")
+    tr.add_argument(
+        "--records", help="records parquet (default: data/processed/<region>/records.parquet)"
+    )
+    tr.add_argument(
+        "--no-habitat",
+        action="store_true",
+        help="do not test or serve habitat inputs even if data/habitat/<region>.parquet exists",
+    )
+    tr.add_argument("--out", help="write the model summary and gate results as JSON here")
+    tr.add_argument(
+        "--no-ranker", action="store_true", help="skip the learned ranker's gate and training"
+    )
+    tr.add_argument(
+        "--negative-rate",
+        type=float,
+        default=learned.NEGATIVE_RATE,
+        help="share of 'not found' training pairs kept (default: learned.NEGATIVE_RATE)",
+    )
+    tr.set_defaults(func=run_train)
+    ns = sub.add_parser(
+        "negative-sampling",
+        parents=[common],
+        help="hold-out test of training on a weighted sample of the 'not found' pairs",
+    )
+    ns.add_argument("--region", default="us-nj")
+    ns.add_argument(
+        "--records", help="records parquet (default: data/sample/<region>/records.parquet)"
+    )
+    ns.add_argument("--holdout-years", required=True, help="comma-separated years to test on")
+    ns.add_argument(
+        "--rates", default="0.5,0.25,0.1,0.05", help="comma-separated shares of negatives kept"
+    )
+    ns.add_argument("--no-habitat", action="store_true", help="test without habitat inputs")
+    ns.add_argument("--bootstrap", type=int, default=200, help="bootstrap resamples")
+    ns.add_argument("--out", help="write the report as JSON here")
+    ns.set_defaults(func=run_negative_sampling)
     ld = sub.add_parser(
         "load", parents=[common], help="load a quest snapshot into Supabase (needs DATABASE_URL)"
     )

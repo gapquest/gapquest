@@ -221,7 +221,7 @@ flowchart TB
   each run to MLflow: settings, metrics, the full JSON report, the git commit and a
   SHA-256 fingerprint of the input records
   ([`tracking.py`](../jobs/src/gapquest_jobs/tracking.py)).
-* Promotion gate in every nightly refresh
+* Promotion gate in every training of `p_find`
   ([`promotion.py`](../jobs/src/gapquest_jobs/promotion.py)). The job first re-runs
   the hold-out test with the same recipe. The learned `p_find` model is used only
   if its AUC beats the hand-built gap model, which is the fallback, with a 95%
@@ -274,6 +274,15 @@ flowchart TB
   `champion`. It is one scikit-learn estimator (boosted trees plus a Platt
   calibration map),
   saved with skops and an explicit list of trusted types, not pickle.
+* **Train weekly, score nightly** ([mlops.md](mlops.md#weekly-training-nightly-scoring)).
+  A weekly workflow (`gapquest-jobs train`) trains `p_find` and the learned ranker,
+  runs their gates and registers the champion with its gate results and input list.
+  The nightly refresh loads the champion and only scores, so it fits GitHub's
+  16 GB runners with all records and habitat. It trains in-process, as before, only
+  when there is no champion, it is more than 14 days old, or its inputs do not
+  match, and it logs which path it took (`p_find_source`). Training uses all pairs;
+  weighted sampling of the "not found" pairs is built in but off, as the saving was
+  small ([results](gap-scoring.md#sampling-the-training-pairs-20242026)).
 * Each `quests.json` names the model behind it: training year, pair counts,
   calibration, gate result, and the MLflow run and registry version when tracked.
 * Data checks (Pandera) on the downloaded records and the built quests stop the
@@ -303,7 +312,7 @@ The table below is the full plan.
 | Data versioning | Each load adds a `runs` row (time, source, model, gate result, SHA-256 of the snapshot) and every quest points to its run (built); every model logs which records it used (built) | Postgres `runs`, MLflow tags |
 | Event logging | `impression`, `open`, `start`, `found`, `not_found`, `skip`, `uploaded` with quest, list, time, rank position, experiment arms and the VOI model's belief, keyed by a random install id that stays the same across launches (built) | Postgres `quest_events` table |
 | Feature pipeline | Nightly SQL/Polars job builds person and quest features; same code for training and serving | `ml/features.py` (planned) |
-| Training | Weekly GitHub Actions job; fixed seeds | LightGBM |
+| Training | Weekly GitHub Actions job; fixed seeds (built for `p_find` and the learned ranker: `p-find-train.yml`; the nightly job loads the champion) | scikit-learn boosted trees now, LightGBM later |
 | Tracking | Every run: parameters, metrics, data version, git commit (built: every nightly run, per region) | MLflow, no server: a separate `mlflow` database on the Supabase server, model files in Supabase Storage, kept 30 days plus champions and one a month ([mlops.md](mlops.md)) |
 | Offline evaluation | Gap model: hide the latest year, measure AUC and precision@k of new records. Ranker: NDCG@10 and information gain per recommendation, on time-split events | `ml/eval.py` (planned) |
 | Promotion gate | A model is promoted only if it beats the baselines on offline metrics (built), then wins an online interleaving test (interleaving built; first test in the pilot) | `promotion.py` + MLflow alias `champion`; `challenger` later |

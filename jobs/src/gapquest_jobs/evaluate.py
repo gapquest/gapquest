@@ -60,6 +60,9 @@ class EvalConfig:
     seed: int = 7
     bootstrap: int = 200
     params: GapParams = field(default_factory=GapParams)
+    # Share of "not found" training pairs kept (learned.sample_negatives); 1 = all.
+    # The nightly gate uses learned.NEGATIVE_RATE, the rate production trains with.
+    negative_rate: float = 1.0
 
 
 def label_pairs(
@@ -299,6 +302,7 @@ def evaluate(
     pairs, train, holdout = build_pairs(records, lat0, cfg.holdout_year, cfg)
     train_pairs, older, _ = build_pairs(records, lat0, cfg.holdout_year - 1, cfg)
     train_pairs = train_pairs.filter(pl.col("holdout_effort") >= cfg.min_holdout_effort)
+    train_pairs = learned.sample_negatives(train_pairs, cfg.negative_rate, cfg.seed)
 
     models = learned.fit(train_pairs, cfg.seed)
     pairs = models.predict(pairs)
@@ -374,6 +378,7 @@ def evaluate(
             "train_label_year": cfg.holdout_year - 1,
             "train_pairs": train_pairs.height,
             "train_positives": int(train_pairs["label"].sum()),
+            "negative_rate": cfg.negative_rate,
             "features": list(learned.FEATURES),
             "gbm_iterations": int(models.gbm.n_iter_),
             "feature_importance": learned.feature_importance(models, revisited, cfg.seed),

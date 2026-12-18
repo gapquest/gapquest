@@ -13,6 +13,8 @@ name: Data refresh
 # MLFLOW_S3_SECRET_ACCESS_KEY secrets are set: runs go to a separate `mlflow`
 # database on the same server, model files to the `mlflow` storage bucket. If MLflow is not
 # ready, `mlflow-init` fails (GitHub emails the owner) and quests refresh untracked.
+# With tracking, `p_find` comes from the weekly champion (p-find-train.yml); the
+# refresh trains it itself only when that model is missing, stale or incompatible.
 on:
   schedule:
     - cron: "17 6 * * *" # daily, 06:17 UTC
