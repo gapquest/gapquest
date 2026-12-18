@@ -269,8 +269,32 @@ def test_top_up_asks_for_recent_event_dates():
     assert seen[0]["gadmGid"] == "USA.31_1"
 
 
+def _nj_records(n: int = 3000, seed: int = 7) -> pl.DataFrame:
+    """Synthetic records spread over central New Jersey and the last 10 years (the
+    sample records file is not in the repo, so CI cannot read it)."""
+    import numpy as np
+
+    rng = np.random.default_rng(seed)
+    lat0, lon0 = NJ.center
+    this_year = date.today().year
+    species = rng.integers(1, 60, n)
+    return pl.DataFrame(
+        {
+            "gbif_id": np.arange(1, n + 1, dtype=np.int64),
+            "species_key": species.astype(np.int64),
+            "scientific_name": [f"Species {k}" for k in species],
+            "kingdom": "Animalia",
+            "class_name": "Aves",
+            "lat": lat0 + rng.uniform(-0.3, 0.3, n),
+            "lon": lon0 + rng.uniform(-0.3, 0.3, n),
+            "year": rng.integers(this_year - 9, this_year + 1, n).astype(np.int32),
+            "dataset_key": "50c9509d-22c7-4a22-a47d-8c48425ef4a7",
+        }
+    )
+
+
 def test_refresh_uses_the_monthly_download(tmp_path, monkeypatch):
-    sample = pl.read_parquet("data/sample/us-nj/records.parquet")
+    sample = _nj_records()
     monthly_dir = tmp_path / "monthly" / "us-nj"
     monthly_dir.mkdir(parents=True)
     sample.write_parquet(monthly_dir / "records.parquet")
