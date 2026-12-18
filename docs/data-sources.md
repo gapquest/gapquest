@@ -6,7 +6,7 @@
 | [iNaturalist](https://www.inaturalist.org) | Research-grade observations | Via GBIF dataset `50c9509d-22c7-4a22-a47d-8c48425ef4a7` | Per observation, set by the observer |
 | [eBird](https://ebird.org) | Bird checklists | Via GBIF (EOD dataset); direct eBird API later | eBird terms of use |
 | [OpenFreeMap](https://openfreemap.org) | Base map tiles | Public, no key | OpenStreetMap ODbL |
-| [NLCD 2021](https://www.mrlc.gov/data/nlcd-2021-land-cover-conus) (USGS / MRLC) | Land cover, summarised per 1 km cell in `data/habitat/` | MRLC web coverage service, no key | Public domain (US government) |
+| [NLCD 2021](https://doi.org/10.5066/P9JZ7AO3) (USGS / MRLC) | Land cover, summarised per 1 km cell in `data/habitat/` | MRLC web coverage service, no key | Public domain (US government) |
 | [GBIF occurrence download API](https://techdocs.gbif.org/en/data-use/api-downloads) | Every record of each region, once a month, as Parquet; one DOI per download | Free GBIF account (secrets `GBIF_USER`, `GBIF_PWD`) | As GBIF records above |
 | [GBIF snapshot on AWS](https://registry.opendata.aws/gbif/) | Every occurrence, monthly, as Parquet; one DOI per snapshot | Public bucket `gbif-open-data-us-east-1`, no account or key | As GBIF records above |
 | [US Census state outlines](https://www.census.gov/geographies/mapping-files/time-series/geo/cartographic-boundary.html) (1:500,000, 2023) | State boundaries for the snapshot | Public download, no key | Public domain (US government) |
@@ -42,7 +42,8 @@ developed land, barren land, forest, shrub and grass, agriculture and wetland (N
 2021, read at 120 m), a habitat diversity index, and the mean and spread of
 elevation (3DEP, about 250 m). The files are in the repository, so the nightly job
 does not call these services. Rebuild them when a new NLCD release comes out. Cite
-as: U.S. Geological Survey, *NLCD 2021 Land Cover (CONUS)*, and
+as: Dewitz, J., U.S. Geological Survey, *National Land Cover Database (NLCD) 2021
+Products*, <https://doi.org/10.5066/P9JZ7AO3>, and
 U.S. Geological Survey, *3D Elevation Program*.
 
 ## GBIF monthly download (production)
