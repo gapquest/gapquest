@@ -1,0 +1,52 @@
+{
+  "what": "GET /v1/quests under load, before and after the in-memory quest cache",
+  "date": "2026-12-18",
+  "setup": {
+    "api": "one uvicorn process (the production command) in Docker, limited to 1 CPU and 512 MB (loadtest/Dockerfile), GAPQUEST_DB_POOL_SIZE=5",
+    "machine": "Apple M5 Pro laptop; one laptop core is faster than Fly's shared-cpu-1x, so real numbers on Fly will be lower",
+    "database": "local Supabase Postgres + PostGIS, three regions of 3,000 quests (us-nj, us-ma from data/sample, us-md a made-up copy)",
+    "database_delay": "0 ms: direct; 10 ms: loadtest/latency_proxy.py adding 5 ms each way (a `select 1` then took about 16 ms from inside the container), closer to Fly-to-Supabase than a local database",
+    "load": "Locust 2.48, closed loop (no wait), random points in the three regions, radius 25 km, limit 50, no client_id (no event writes), 20 s per level",
+    "before": "GAPQUEST_QUEST_CACHE_SECONDS=0: every request reads the region list and runs a PostGIS query (the code before this change)",
+    "after": "the cache (default): quests read from memory; only the reports lookup still queries the database"
+  },
+  "columns": ["in_flight", "requests", "failed", "requests_per_s", "p50_ms", "p95_ms", "p99_ms"],
+  "results": {
+    "db_delay_0ms": {
+      "before": [
+        [1, 1155, 0, 62.3, 16, 29, 37],
+        [10, 5388, 0, 271.2, 35, 60, 72],
+        [25, 5271, 0, 264.9, 94, 130, 150],
+        [50, 5435, 0, 273.3, 180, 240, 280]
+      ],
+      "after": [
+        [1, 1626, 0, 81.8, 14, 24, 26],
+        [10, 8298, 0, 417.6, 23, 40, 48],
+        [25, 10194, 0, 511.7, 48, 71, 82],
+        [50, 9319, 0, 467.6, 110, 140, 160]
+      ]
+    },
+    "db_delay_10ms": {
+      "before": [
+        [1, 383, 0, 19.3, 53, 66, 73],
+        [10, 2067, 0, 103.8, 98, 120, 130],
+        [25, 2122, 0, 106.8, 240, 290, 300],
+        [50, 2162, 0, 108.7, 470, 550, 580]
+      ],
+      "after": [
+        [1, 773, 0, 38.9, 28, 39, 43],
+        [10, 6954, 0, 349.8, 30, 48, 59],
+        [25, 7093, 0, 356.8, 81, 110, 120],
+        [50, 6600, 0, 331.9, 170, 210, 220]
+      ]
+    }
+  },
+  "memory": {
+    "cache_python_mb": 8.6,
+    "cache_kb_per_quest": 0.98,
+    "quests_held": 9000,
+    "load_seconds": 0.11,
+    "container_mb_after_load_test": {"before": 82.7, "after": 93.2},
+    "how": "loadtest/cache_memory.py (tracemalloc) and docker stats after the 10 ms runs"
+  }
+}

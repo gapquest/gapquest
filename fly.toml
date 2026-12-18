@@ -20,6 +20,19 @@ primary_region = "ewr"  # Secaucus, New Jersey: close to the first two regions
   auto_start_machines = true
   min_machines_running = 0
 
+  # Requests in flight per machine, from the load test (docs/system-design.md,
+  # "Serving under load"; docs/results/api-loadtest-2026-12-18.json). With 1 CPU,
+  # throughput stops growing near 10-25 requests in flight; past that, more only
+  # wait in line (p95 at 25 in flight: 110 ms on a laptop core, slower on Fly).
+  # soft_limit: above 20, Fly's proxy sends new requests to (and wakes) another
+  # machine, once there are two (`fly scale count 2`).
+  # hard_limit: 40 is the API's thread pool (AnyIO's default); more requests would
+  # only queue inside the process, so Fly's proxy holds them instead.
+  [http_service.concurrency]
+    type = "requests"
+    soft_limit = 20
+    hard_limit = 40
+
   [[http_service.checks]]
     grace_period = "10s"
     interval = "30s"

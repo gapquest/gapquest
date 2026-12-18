@@ -19,7 +19,7 @@ from gapquest_api.db import get_pool
 from gapquest_api.events import PostgresEventStore, get_event_store
 from gapquest_api.main import app
 from gapquest_api.reports import PostgresReportStore, get_report_store
-from gapquest_api.store import PostgresQuestStore, get_store
+from gapquest_api.store import CachedQuestStore, PostgresQuestStore, get_store
 
 URL = os.environ.get("GAPQUEST_TEST_DATABASE_URL")
 pytestmark = [
@@ -149,6 +149,26 @@ def test_store_finds_nearby_quests_with_postgis(pool, loaded):
     q = store.get(f"{SLUG}:2:2:102")
     assert q["lat"] == pytest.approx(10.21) and q["lon"] == pytest.approx(10.2)
     assert q["p_find"] == pytest.approx(0.09)
+
+
+def test_cached_store_matches_postgis_and_follows_a_new_load(tmp_path, pool, loaded):
+    from gapquest_jobs.load import load_snapshot
+
+    live = PostgresQuestStore(pool)
+    cache = CachedQuestStore(live, check_seconds=3600)
+    region = cache.pick(10.2, 10.2)
+    assert region.meta() == live.pick(10.2, 10.2).meta()
+    # PostGIS applies the exact radius, the cache a box: the ranker trims the box.
+    assert {q["id"] for q in region.near(10.2, 10.2, 25)} == {
+        q["id"] for q in live.pick(10.2, 10.2).near(10.2, 10.2, 25)
+    }
+    assert cache.get(f"{SLUG}:2:2:102") == live.get(f"{SLUG}:2:2:102")
+
+    newer = load_snapshot(_snapshot(tmp_path, "2026-12-15T00:00:00+00:00", n=3, far=False), URL)
+    assert cache.pick(10.2, 10.2).meta()["run_id"] == loaded.run_id  # not checked yet
+    cache.invalidate()
+    region = cache.pick(10.2, 10.2)
+    assert region.meta()["run_id"] == newer.run_id and len(region.near(10.2, 10.2, 25)) == 3
 
 
 def test_api_end_to_end_on_postgres(client, pool):
