@@ -5,6 +5,10 @@ name: Data refresh
 # uploads them as a build artifact. It also looks up the quality grade of finds
 # that were added to iNaturalist.
 #
+# Records: when the monthly GBIF download (gbif-download.yml) has run in the last two
+# months, its records (every record, cited by DOI) are used, plus the newest weeks
+# from the search API. Otherwise the search API alone (at most 10,000 a year).
+#
 # MLflow tracking (docs/mlops.md) is on when the MLFLOW_S3_ACCESS_KEY_ID and
 # MLFLOW_S3_SECRET_ACCESS_KEY secrets are set: runs go to a separate `mlflow`
 # database on the same server, model files to the `mlflow` storage bucket. If MLflow is not
@@ -24,6 +28,10 @@ on:
         description: Download every year again, not only the two newest
         type: boolean
         default: false
+      search_only:
+        description: Ignore the monthly GBIF download, use the search API alone
+        type: boolean
+        default: false
   push:
     paths:
       - "jobs/**"
@@ -31,6 +39,11 @@ on:
 
 permissions:
   contents: read
+
+# The monthly GBIF download uses the same group, so the two never run at once.
+concurrency:
+  group: gbif-data-${{ github.ref }}
+  cancel-in-progress: false
 
 env:
   # MLflow: runs in a separate `mlflow` database on the DATABASE_URL server, files
@@ -106,19 +119,32 @@ jobs:
           path: data/processed/${{ matrix.region }}/records.parquet
           key: gbif-records-${{ matrix.region }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: gbif-records-${{ matrix.region }}-
+      # The newest monthly GBIF download, saved by gbif-download.yml.
+      - name: Restore the monthly GBIF download
+        uses: actions/cache/restore@v4
+        with:
+          path: data/gbif-download
+          key: gbif-download-${{ github.run_id }}
+          restore-keys: gbif-download-
       - name: Refresh quests
         env:
           CAP: ${{ inputs.per_year_cap || '10000' }}
           FULL: ${{ inputs.full && 'true' || '' }}
+          MONTHLY: ${{ !inputs.search_only && 'data/gbif-download' || '' }}
         run: |
           download=--incremental
           if [ -n "$FULL" ] || [ "$CAP" != 10000 ] || [ "$(date -u +%u)" = 7 ]; then
             download=
           fi
+          # With a monthly GBIF download (under two months old) the search API only
+          # adds the newest weeks; --incremental and the cap apply when it is missing.
+          monthly=()
+          if [ -n "$MONTHLY" ]; then monthly=(--monthly "$MONTHLY"); fi
           uv run gapquest-jobs refresh \
             --region "${{ matrix.region }}" \
             --per-year-cap "$CAP" \
             --out data/processed \
+            "${monthly[@]}" \
             $download $TRACK
       - name: Save records for the next run
         uses: actions/cache/save@v4

@@ -243,9 +243,17 @@ flowchart TB
   GBIF Backbone keys by name. Used for the offline evaluation on all records
   (8–15 times more than the API's 10,000 a year), where the learned model beats
   species commonness in every region-year
-  ([results](gap-scoring.md#more-data-the-uncapped-gbif-snapshot-20242026)). Not yet
-  used by the nightly refresh
-  ([data-sources.md](data-sources.md#gbif-snapshot-duckdb)).
+  ([results](gap-scoring.md#more-data-the-uncapped-gbif-snapshot-20242026)). Not
+  used by the nightly refresh: it reads the whole world to find three states.
+* Uncapped data in production: a monthly workflow
+  ([`gbif-download.yml`](../.github/workflows/gbif-download.yml)) asks GBIF's
+  occurrence download API for every record of each region (same filters, GBIF
+  Backbone keys, one DOI per download) and hands them to the nightly refresh
+  through the Actions cache. The nightly refresh (`refresh --monthly`) adds the
+  newest weeks from the search API and cites the download in `source`. Without a
+  download younger than two months it falls back to the search API alone (10,000
+  records a year). The two workflows share a concurrency group, so they never run
+  at once ([data-sources.md](data-sources.md#gbif-monthly-download-production)).
 * Three regions are live: New Jersey, Massachusetts and Maryland. The nightly
   workflow refreshes each one (a matrix job), and the API loads every
   `<region>/quests.json` in its data folder and answers from the region whose box

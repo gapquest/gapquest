@@ -1,10 +1,11 @@
 """Fetch occurrence records from the GBIF occurrence search API.
 
 GBIF already aggregates iNaturalist research-grade observations and eBird's EOD
-dataset, so one source covers the three communities we care about first. For a
-full-state refresh in production we will switch to GBIF's asynchronous download
-API (needs an account and returns a DOI to cite); the paged search API below needs
-no credentials, which keeps the first version easy to run for any contributor.
+dataset, so one source covers the three communities we care about first. The paged
+search API below needs no credentials, which keeps it easy to run for any
+contributor, but it stops at 10,000 records a year here. In production a monthly
+GBIF download (gbif_download.py, needs an account, returns a DOI to cite) gives
+every record, and this API only adds the newest weeks on top.
 
 Docs: https://techdocs.gbif.org/en/openapi/v1/occurrence
 """
@@ -109,9 +110,16 @@ def _get(client: httpx.Client, url: str, params: dict, retries: int = 8) -> dict
 
 
 def iter_occurrences(client: httpx.Client, region: Region, year: int, cap: int) -> Iterator[dict]:
+    return iter_search(client, region, {"year": year}, cap)
+
+
+def iter_search(client: httpx.Client, region: Region, extra: dict, cap: int) -> Iterator[dict]:
+    """Records in the region matching the standard filters and `extra` (for
+    example a year, or an eventDate range), at most `cap` (and the API's
+    100,000)."""
     params = {
         "gadmGid": region.gadm_gid,
-        "year": year,
+        **extra,
         "hasCoordinate": "true",
         "hasGeospatialIssue": "false",
         "occurrenceStatus": "PRESENT",

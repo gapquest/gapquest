@@ -1,0 +1,108 @@
+name: GBIF monthly download
+
+# Asks GBIF's occurrence download API for every record of each region (last 10
+# years, the same filters as the nightly search), waits until GBIF has prepared
+# the files, converts them to records and hands them to the nightly refresh
+# through the Actions cache. Each download has its own DOI, written to
+# download.json and shown in the job summary; the quests cite it (docs/data-sources.md).
+#
+# Needs a free GBIF account: repository secrets GBIF_USER (username, not email)
+# and GBIF_PWD. Without them the job only warns. Without a monthly download
+# younger than two months, the nightly refresh uses the search API alone.
+on:
+  schedule:
+    - cron: "0 12 2 * *" # 2nd of each month, 12:00 UTC, well after the 06:17 nightly run
+  workflow_dispatch:
+    inputs:
+      regions:
+        description: Comma-separated region slugs (empty = all)
+        default: ""
+      keys:
+        description: Reuse downloads already requested, e.g. us-nj=0001234-261214114630708 (space-separated)
+        default: ""
+
+permissions:
+  contents: read
+
+# The nightly refresh uses the same group, so the two never run at once.
+concurrency:
+  group: gbif-data-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  download:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360 # GBIF queues downloads; three regions one after another
+    env:
+      GBIF_USER: ${{ secrets.GBIF_USER }}
+      GBIF_PWD: ${{ secrets.GBIF_PWD }}
+    steps:
+      - name: Check for the GBIF account
+        if: env.GBIF_USER == '' || env.GBIF_PWD == ''
+        run: echo "::warning::GBIF_USER and GBIF_PWD secrets are not set; no monthly download (the nightly refresh keeps using the search API)."
+      - uses: actions/checkout@v4
+        if: env.GBIF_USER != '' && env.GBIF_PWD != ''
+      - uses: astral-sh/setup-uv@v6
+        if: env.GBIF_USER != '' && env.GBIF_PWD != ''
+        with:
+          python-version: "3.12"
+      - if: env.GBIF_USER != '' && env.GBIF_PWD != ''
+        run: uv sync --locked
+      # Last month's files, so a run for some regions keeps the others' records.
+      - name: Restore earlier downloads
+        if: env.GBIF_USER != '' && env.GBIF_PWD != ''
+        uses: actions/cache/restore@v4
+        with:
+          path: data/gbif-download
+          key: gbif-download-${{ github.run_id }}
+          restore-keys: gbif-download-
+      # Only needed if a download ever uses the newer taxonomy (gbif_download.py).
+      - name: Restore the species names cache
+        if: env.GBIF_USER != '' && env.GBIF_PWD != ''
+        uses: actions/cache/restore@v4
+        with:
+          path: data/cache/backbone-names.parquet
+          key: backbone-names-${{ github.run_id }}
+          restore-keys: backbone-names-
+      - name: Download from GBIF
+        if: env.GBIF_USER != '' && env.GBIF_PWD != ''
+        env:
+          REGIONS: ${{ inputs.regions }}
+          KEYS: ${{ inputs.keys }}
+        run: |
+          args=()
+          if [ -n "$REGIONS" ]; then args+=(--regions "$REGIONS"); fi
+          for k in $KEYS; do args+=(--key "$k"); done
+          uv run gapquest-jobs gbif-download --out data/gbif-download "${args[@]}"
+      - name: Summary
+        if: ${{ !cancelled() && env.GBIF_USER != '' && env.GBIF_PWD != '' }}
+        run: |
+          {
+            echo "| Region | Records | Download | Citation |"
+            echo "| --- | --- | --- | --- |"
+            for f in data/gbif-download/*/download.json; do
+              [ -e "$f" ] || continue
+              jq -r --arg r "$(basename "$(dirname "$f")")" \
+                '"| \($r) | \(.records) | \(.key) | \(.citation) |"' "$f"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+      # The nightly refresh restores the newest of these (key prefix gbif-download-).
+      - name: Hand the records to the nightly refresh
+        if: ${{ !cancelled() && env.GBIF_USER != '' && env.GBIF_PWD != '' }}
+        uses: actions/cache/save@v4
+        with:
+          path: data/gbif-download
+          key: gbif-download-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Save the species names cache
+        if: ${{ !cancelled() && env.GBIF_USER != '' && env.GBIF_PWD != '' && hashFiles('data/cache/backbone-names.parquet') != '' }}
+        uses: actions/cache/save@v4
+        with:
+          path: data/cache/backbone-names.parquet
+          key: backbone-names-${{ github.run_id }}-${{ github.run_attempt }}
+      # A copy that outlives the cache, for audits and re-runs.
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && env.GBIF_USER != '' && env.GBIF_PWD != '' }}
+        with:
+          name: gbif-download
+          path: data/gbif-download
+          retention-days: 90

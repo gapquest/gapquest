@@ -39,6 +39,25 @@ In [`.github/workflows/data-refresh.yml`](../.github/workflows/data-refresh.yml)
    because GBIF refuses many more requests when several download at once.
 3. `mlflow-prune` deletes model files that are no longer kept.
 
+The records come from the monthly GBIF download when there is one
+([`gbif-download.yml`](../.github/workflows/gbif-download.yml), restored from the
+Actions cache), plus the newest weeks from the search API; otherwise from the search
+API alone ([data-sources.md](data-sources.md#gbif-monthly-download-production)).
+Each refresh run is tagged `download` (`monthly`, `incremental` or `full`) and, for
+monthly records, `gbif_download_doi`. The monthly job does not touch Supabase or
+MLflow, and it shares a concurrency group with the nightly workflow, so the two never
+run at the same time and the pooler and MLflow limits above still hold.
+
+What all records cost, measured on 17 December 2026 with Massachusetts, the largest
+region (1,450,207 records from the December 2026 GBIF snapshot, a stand-in for the
+monthly download, which has the same filters): a full `refresh` without common names
+took 4.6 minutes on a 15-core laptop (about 48 CPU-minutes, peak memory 8.3 GB); both
+promotion gates passed. GitHub's runners have 4 cores and 16 GB, so expect roughly
+10-15 minutes per region, inside the 120-minute limit (not yet measured on a
+runner). The region's map has 18,619 cells with records instead of 6,904, so each
+load into Supabase is about 2.7 times larger; quests stay at 3,000. The records file
+is about 23 MB per region in the Actions cache.
+
 Tracking is on only when the two storage key secrets are set. If MLflow is not
 ready (for example, the `mlflow` database is missing), `mlflow-init` fails, GitHub emails the
 owner, and quests still refresh without tracking.
