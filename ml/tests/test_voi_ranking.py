@@ -122,9 +122,7 @@ def test_skill_offsets_personalise_without_changing_presence_belief():
     base = rank_quests_voi([bird, plant], LAT, LON)
     assert rank_quests_voi([bird, plant], LAT, LON, skill_offsets={}) == base
 
-    birder = rank_quests_voi(
-        [bird, plant], LAT, LON, skill_offsets={"Birds": 1.2, "Plants": -0.8}
-    )
+    birder = rank_quests_voi([bird, plant], LAT, LON, skill_offsets={"Birds": 1.2, "Plants": -0.8})
     botanist = rank_quests_voi(
         [bird, plant], LAT, LON, skill_offsets={"Birds": -0.8, "Plants": 1.2}
     )
