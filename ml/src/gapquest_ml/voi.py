@@ -99,3 +99,23 @@ def presence_from_find(p_find: float, p_detect: float = TYPICAL_DETECT, cap: flo
     if p_detect <= 0.0:
         return 0.0
     return min(cap, _clip(p_find) / p_detect)
+
+
+def observer_detectability(
+    p_species: float,
+    skill_logit: float = 0.0,
+    floor: float = 0.01,
+    cap: float = 0.99,
+) -> float:
+    """Adjust a species' base detectability by an observer's taxon-group skill offset
+    in log-odds space: logit(p_{u,s}) = logit(p_species) + skill_logit.
+
+    When ``skill_logit`` is 0, returns the clipped species detectability unchanged.
+    """
+    p = _clip(p_species)
+    if skill_logit == 0.0:
+        return p
+    p = min(max(p, floor), cap)
+    z = math.log(p / (1.0 - p)) + float(skill_logit)
+    out = 1.0 / (1.0 + math.exp(-z))
+    return min(max(out, floor), cap)

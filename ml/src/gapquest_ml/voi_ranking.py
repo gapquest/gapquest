@@ -37,6 +37,7 @@ from .voi import (
     TYPICAL_DETECT,
     coordinated_info_gain,
     expected_info_gain,
+    observer_detectability,
     posterior_after_miss,
     presence_from_find,
 )
@@ -71,10 +72,14 @@ def voi_candidates(
     favourite_groups: Iterable[str] = (),
     weights: VoiWeights | None = None,
     holders: Mapping[str, int] | None = None,
+    skill_offsets: Mapping[str, float] | None = None,
 ) -> list[dict[str, Any]]:
     """Every quest within `radius_km`, scored by value of information but not yet
     ordered. Adds `distance_km`, `favourite`, `p_present`, `info_gain`, `p_go`,
     `voi_value` (P(go) x gain) and `why`; with `holders`, also `holders`.
+    When `skill_offsets` maps taxon groups to log-odds offsets, the cell's
+    presence belief still uses population detectability while this observer's
+    information gain uses `observer_detectability(p_detect, offset)`.
     Quests need `p_find`."""
     w = weights or VoiWeights()
     favs = set(favourite_groups)
@@ -83,17 +88,23 @@ def voi_candidates(
         d = haversine_km(lat, lon, q["lat"], q["lon"])
         if d > radius_km:
             continue
-        fav = q.get("taxon_group") in favs
+        group = q.get("taxon_group")
+        fav = group in favs
         p_detect = float(q.get("p_detect") or w.p_detect)
         p_present = presence_from_find(float(q["p_find"]), p_detect)
         for _ in range(int(q.get("misses") or 0)):
             p_present = posterior_after_miss(p_present, p_detect)
+        p_obs = (
+            observer_detectability(p_detect, float(skill_offsets.get(group, 0.0)))
+            if skill_offsets
+            else p_detect
+        )
         if holders is None:
-            gain = expected_info_gain(p_present, p_detect)
+            gain = expected_info_gain(p_present, p_obs)
         else:
             n = int(holders.get(q["id"], 0))
             others = [(w.holder_completes, p_detect)] * n
-            gain = coordinated_info_gain(p_present, p_detect, others)
+            gain = coordinated_info_gain(p_present, p_obs, others)
         go = p_go(d, fav, w)
         pool.append(
             {
@@ -144,12 +155,13 @@ def rank_quests_voi(
     weights: VoiWeights | None = None,
     limit: int = 50,
     holders: Mapping[str, int] | None = None,
+    skill_offsets: Mapping[str, float] | None = None,
 ) -> list[dict[str, Any]]:
     """Best `limit` quests within `radius_km` by value of information. Quests need
     `p_find`. Adds `distance_km`, `p_present`, `info_gain`, `p_go`, `score`, `why`
     (and `holders` when coordinating: see the module notes)."""
     w = weights or VoiWeights()
-    pool = voi_candidates(quests, lat, lon, radius_km, favourite_groups, w, holders)
+    pool = voi_candidates(quests, lat, lon, radius_km, favourite_groups, w, holders, skill_offsets)
     picked = diversify(pool, "voi_value", w.same_species_decay, limit)
     for q in picked:  # keep the response as it was
         q.pop("voi_value")
