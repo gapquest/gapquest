@@ -112,3 +112,27 @@ def test_coordination_moves_a_held_quest_down_and_says_so():
     # Nobody holding anything changes nothing but the count.
     same = rank(quests, 40.0, -74.5, holders={})
     assert [(q["id"], q["score"]) for q in same] == [(q["id"], q["score"]) for q in alone]
+
+
+def test_skill_offsets_personalise_without_changing_presence_belief():
+    from gapquest_ml.voi import observer_detectability
+
+    bird = {**quest(1, 1, 0.2, group="Birds"), "p_detect": 0.5}
+    plant = {**quest(2, 2, 0.2, group="Plants"), "p_detect": 0.5}
+    base = rank_quests_voi([bird, plant], LAT, LON)
+    assert rank_quests_voi([bird, plant], LAT, LON, skill_offsets={}) == base
+
+    birder = rank_quests_voi(
+        [bird, plant], LAT, LON, skill_offsets={"Birds": 1.2, "Plants": -0.8}
+    )
+    botanist = rank_quests_voi(
+        [bird, plant], LAT, LON, skill_offsets={"Birds": -0.8, "Plants": 1.2}
+    )
+    assert [q["id"] for q in birder] == ["q1", "q2"]
+    assert [q["id"] for q in botanist] == ["q2", "q1"]
+    # Cell presence belief depends on population detectability, not who is looking.
+    assert birder[0]["p_present"] == pytest.approx(presence_from_find(0.2, 0.5), abs=1e-4)
+    p_bird = observer_detectability(0.5, 1.2)
+    assert birder[0]["info_gain"] == pytest.approx(
+        expected_info_gain(presence_from_find(0.2, 0.5), p_bird), abs=1e-4
+    )

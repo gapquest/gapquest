@@ -1,0 +1,708 @@
+{
+  "years": [
+    2021,
+    2022,
+    2023,
+    2024,
+    2025,
+    2026
+  ],
+  "archetype_probs": [
+    0.4,
+    0.3,
+    0.15,
+    0.15
+  ],
+  "regimes": {
+    "moderate": [
+      [
+        "birder",
+        {
+          "Birds": 0.6,
+          "Plants": -0.4,
+          "Insects": -0.4,
+          "Mammals": -0.2,
+          "Fungi": -0.4
+        }
+      ],
+      [
+        "botanist",
+        {
+          "Plants": 0.6,
+          "Fungi": 0.3,
+          "Birds": -0.4,
+          "Insects": -0.3,
+          "Mammals": -0.4
+        }
+      ],
+      [
+        "entomologist",
+        {
+          "Insects": 0.6,
+          "Plants": 0.0,
+          "Birds": -0.4,
+          "Mammals": -0.4,
+          "Fungi": -0.3
+        }
+      ],
+      [
+        "generalist",
+        {}
+      ]
+    ],
+    "strong": [
+      [
+        "birder",
+        {
+          "Birds": 1.2,
+          "Plants": -0.8,
+          "Insects": -0.8,
+          "Mammals": -0.4,
+          "Fungi": -0.8
+        }
+      ],
+      [
+        "botanist",
+        {
+          "Plants": 1.2,
+          "Fungi": 0.6,
+          "Birds": -0.8,
+          "Insects": -0.6,
+          "Mammals": -0.8
+        }
+      ],
+      [
+        "entomologist",
+        {
+          "Insects": 1.2,
+          "Plants": 0.0,
+          "Birds": -0.8,
+          "Mammals": -0.8,
+          "Fungi": -0.6
+        }
+      ],
+      [
+        "generalist",
+        {}
+      ]
+    ]
+  },
+  "regions": {
+    "us-nj": [
+      {
+        "year": 2021,
+        "moderate": {
+          "users": 276,
+          "species_only_realized_bits": 1.3071242569556683,
+          "skill_aware_realized_bits": 1.3312504443150928,
+          "realized_diff": 0.02412618735942431,
+          "realized_ci95": [
+            -0.01244133322440586,
+            0.06427325277116278
+          ],
+          "realized_lift_pct": 1.845745515855924,
+          "passed_gate": false,
+          "species_only_expected_bits": 2.0798982522419722,
+          "skill_aware_expected_bits": 2.11536688264745,
+          "expected_diff": 0.03546863040547777,
+          "expected_ci95": [
+            0.029980347792674885,
+            0.04095811388459041
+          ],
+          "expected_lift_pct": 1.7053060344295825,
+          "species_only_km": 3.3437427536231885,
+          "skill_aware_km": 3.4362391304347826,
+          "species_only_unique_species": 9.855072463768115,
+          "skill_aware_unique_species": 9.840579710144928
+        },
+        "strong": {
+          "users": 276,
+          "species_only_realized_bits": 1.2854198054752146,
+          "skill_aware_realized_bits": 1.3659459226848356,
+          "realized_diff": 0.08052611720962104,
+          "realized_ci95": [
+            0.036779458629745146,
+            0.12587763901927498
+          ],
+          "realized_lift_pct": 6.26457728958446,
+          "passed_gate": true,
+          "species_only_expected_bits": 2.0339028876319505,
+          "skill_aware_expected_bits": 2.142130888009908,
+          "expected_diff": 0.10822800037795809,
+          "expected_ci95": [
+            0.09499431228953742,
+            0.12187285019404605
+          ],
+          "expected_lift_pct": 5.321198029467705,
+          "species_only_km": 3.3437427536231885,
+          "skill_aware_km": 3.577304347826087,
+          "species_only_unique_species": 9.855072463768115,
+          "skill_aware_unique_species": 9.797101449275363
+        }
+      },
+      {
+        "year": 2022,
+        "moderate": {
+          "users": 300,
+          "species_only_realized_bits": 0.9856138737867565,
+          "skill_aware_realized_bits": 0.9833625175002981,
+          "realized_diff": -0.0022513562864583327,
+          "realized_ci95": [
+            -0.03067438021595638,
+            0.027729214923014552
+          ],
+          "realized_lift_pct": -0.22842173251970957,
+          "passed_gate": false,
+          "species_only_expected_bits": 1.9302843366388982,
+          "skill_aware_expected_bits": 1.9484353146486508,
+          "expected_diff": 0.018150978009752416,
+          "expected_ci95": [
+            0.013333423574289668,
+            0.022849669895808573
+          ],
+          "expected_lift_pct": 0.9403266485267011,
+          "species_only_km": 3.742795833333333,
+          "skill_aware_km": 3.8448158333333335,
+          "species_only_unique_species": 9.61,
+          "skill_aware_unique_species": 9.616666666666667
+        },
+        "strong": {
+          "users": 300,
+          "species_only_realized_bits": 0.9752251318922922,
+          "skill_aware_realized_bits": 0.993129079009391,
+          "realized_diff": 0.017903947117098782,
+          "realized_ci95": [
+            -0.017764046934756993,
+            0.05686042278244943
+          ],
+          "realized_lift_pct": 1.8358783558375489,
+          "passed_gate": false,
+          "species_only_expected_bits": 1.9107018597702594,
+          "skill_aware_expected_bits": 1.9787169923266605,
+          "expected_diff": 0.06801513255640106,
+          "expected_ci95": [
+            0.058076704231053954,
+            0.07964712141797003
+          ],
+          "expected_lift_pct": 3.5596936386809777,
+          "species_only_km": 3.742795833333333,
+          "skill_aware_km": 3.9830924999999993,
+          "species_only_unique_species": 9.61,
+          "skill_aware_unique_species": 9.566666666666666
+        }
+      },
+      {
+        "year": 2023,
+        "moderate": {
+          "users": 300,
+          "species_only_realized_bits": 0.7669086662384618,
+          "skill_aware_realized_bits": 0.7703105311028543,
+          "realized_diff": 0.0034018648643925507,
+          "realized_ci95": [
+            -0.01926130620306878,
+            0.026231226034385813
+          ],
+          "realized_lift_pct": 0.44358148683832693,
+          "passed_gate": false,
+          "species_only_expected_bits": 1.7498924566557272,
+          "skill_aware_expected_bits": 1.7713153283053287,
+          "expected_diff": 0.021422871649601702,
+          "expected_ci95": [
+            0.017325073766003514,
+            0.025457197872978055
+          ],
+          "expected_lift_pct": 1.2242393278581019,
+          "species_only_km": 3.8968400000000005,
+          "skill_aware_km": 3.986006666666667,
+          "species_only_unique_species": 9.826666666666666,
+          "skill_aware_unique_species": 9.8
+        },
+        "strong": {
+          "users": 300,
+          "species_only_realized_bits": 0.7632142988942159,
+          "skill_aware_realized_bits": 0.7961091331778599,
+          "realized_diff": 0.03289483428364392,
+          "realized_ci95": [
+            0.005090503621068793,
+            0.062032903798020726
+          ],
+          "realized_lift_pct": 4.3100390455608135,
+          "passed_gate": true,
+          "species_only_expected_bits": 1.7184456272229067,
+          "skill_aware_expected_bits": 1.7981347935302567,
+          "expected_diff": 0.07968916630734939,
+          "expected_ci95": [
+            0.06838641775768638,
+            0.08997795394440078
+          ],
+          "expected_lift_pct": 4.637281799606953,
+          "species_only_km": 3.8968400000000005,
+          "skill_aware_km": 4.1255,
+          "species_only_unique_species": 9.826666666666666,
+          "skill_aware_unique_species": 9.72
+        }
+      },
+      {
+        "year": 2024,
+        "moderate": {
+          "users": 300,
+          "species_only_realized_bits": 0.6673196261167049,
+          "skill_aware_realized_bits": 0.6831047473235105,
+          "realized_diff": 0.01578512120680541,
+          "realized_ci95": [
+            0.0026057818774438595,
+            0.03009528659895559
+          ],
+          "realized_lift_pct": 2.365451365286956,
+          "passed_gate": true,
+          "species_only_expected_bits": 1.2001819444047104,
+          "skill_aware_expected_bits": 1.2106526730952603,
+          "expected_diff": 0.010470728690549741,
+          "expected_ci95": [
+            0.007298613263740813,
+            0.013916615806175077
+          ],
+          "expected_lift_pct": 0.8724284463172138,
+          "species_only_km": 4.32469,
+          "skill_aware_km": 4.385996666666666,
+          "species_only_unique_species": 9.65,
+          "skill_aware_unique_species": 9.636666666666667
+        },
+        "strong": {
+          "users": 300,
+          "species_only_realized_bits": 0.6569320711349232,
+          "skill_aware_realized_bits": 0.6940771639862444,
+          "realized_diff": 0.03714509285132113,
+          "realized_ci95": [
+            0.014555430923731353,
+            0.06188503409148345
+          ],
+          "realized_lift_pct": 5.654327819183626,
+          "passed_gate": true,
+          "species_only_expected_bits": 1.1762551724167658,
+          "skill_aware_expected_bits": 1.2206638697195331,
+          "expected_diff": 0.0444086973027671,
+          "expected_ci95": [
+            0.037462772897261715,
+            0.05157145554618588
+          ],
+          "expected_lift_pct": 3.7754305650808564,
+          "species_only_km": 4.32469,
+          "skill_aware_km": 4.47023,
+          "species_only_unique_species": 9.65,
+          "skill_aware_unique_species": 9.546666666666667
+        }
+      },
+      {
+        "year": 2025,
+        "moderate": {
+          "users": 300,
+          "species_only_realized_bits": 0.9223798779957967,
+          "skill_aware_realized_bits": 0.9423996644532429,
+          "realized_diff": 0.020019786457446256,
+          "realized_ci95": [
+            -0.006427978409400253,
+            0.048239395690589694
+          ],
+          "realized_lift_pct": 2.170449175555138,
+          "passed_gate": false,
+          "species_only_expected_bits": 1.8108531184169814,
+          "skill_aware_expected_bits": 1.842732225843651,
+          "expected_diff": 0.031879107426669516,
+          "expected_ci95": [
+            0.02620819053827919,
+            0.037883017835957385
+          ],
+          "expected_lift_pct": 1.7604468911613171,
+          "species_only_km": 3.6789466666666675,
+          "skill_aware_km": 3.7710866666666667,
+          "species_only_unique_species": 9.866666666666667,
+          "skill_aware_unique_species": 9.843333333333334
+        },
+        "strong": {
+          "users": 300,
+          "species_only_realized_bits": 0.9442805507989419,
+          "skill_aware_realized_bits": 0.9947592018705139,
+          "realized_diff": 0.05047865107157185,
+          "realized_ci95": [
+            0.008708008161927086,
+            0.09604185432198986
+          ],
+          "realized_lift_pct": 5.345726016369034,
+          "passed_gate": true,
+          "species_only_expected_bits": 1.8005574607173358,
+          "skill_aware_expected_bits": 1.9058490079949484,
+          "expected_diff": 0.10529154727761204,
+          "expected_ci95": [
+            0.092077468192614,
+            0.12012344776442926
+          ],
+          "expected_lift_pct": 5.8477193632945355,
+          "species_only_km": 3.6789466666666675,
+          "skill_aware_km": 4.0475433333333335,
+          "species_only_unique_species": 9.866666666666667,
+          "skill_aware_unique_species": 9.816666666666666
+        }
+      },
+      {
+        "year": 2026,
+        "moderate": {
+          "users": 300,
+          "species_only_realized_bits": 0.803283721204535,
+          "skill_aware_realized_bits": 0.798142641345325,
+          "realized_diff": -0.00514107985920995,
+          "realized_ci95": [
+            -0.0308102417849146,
+            0.019831586110031503
+          ],
+          "realized_lift_pct": -0.6400079727124098,
+          "passed_gate": false,
+          "species_only_expected_bits": 1.7322431851481963,
+          "skill_aware_expected_bits": 1.7532312692150618,
+          "expected_diff": 0.02098808406686535,
+          "expected_ci95": [
+            0.015580931264346608,
+            0.026475628998437764
+          ],
+          "expected_lift_pct": 1.211613025631259,
+          "species_only_km": 3.9831899999999996,
+          "skill_aware_km": 4.103246666666666,
+          "species_only_unique_species": 9.8,
+          "skill_aware_unique_species": 9.793333333333333
+        },
+        "strong": {
+          "users": 300,
+          "species_only_realized_bits": 0.7941966244936415,
+          "skill_aware_realized_bits": 0.8217270250122254,
+          "realized_diff": 0.02753040051858392,
+          "realized_ci95": [
+            -0.01233209263105858,
+            0.07284277687764107
+          ],
+          "realized_lift_pct": 3.4664464276886804,
+          "passed_gate": false,
+          "species_only_expected_bits": 1.7043694894587966,
+          "skill_aware_expected_bits": 1.8014213617230326,
+          "expected_diff": 0.09705187226423609,
+          "expected_ci95": [
+            0.08418648288810253,
+            0.11061055739840898
+          ],
+          "expected_lift_pct": 5.694297678084687,
+          "species_only_km": 3.9831899999999996,
+          "skill_aware_km": 4.31885,
+          "species_only_unique_species": 9.8,
+          "skill_aware_unique_species": 9.666666666666666
+        }
+      }
+    ],
+    "us-ma": [
+      {
+        "year": 2021,
+        "moderate": {
+          "users": 300,
+          "species_only_realized_bits": 1.0838360582012745,
+          "skill_aware_realized_bits": 1.099934383912175,
+          "realized_diff": 0.016098325710900488,
+          "realized_ci95": [
+            -0.00350041302892482,
+            0.035960288121172336
+          ],
+          "realized_lift_pct": 1.485310032738451,
+          "passed_gate": false,
+          "species_only_expected_bits": 1.27108326457242,
+          "skill_aware_expected_bits": 1.291781206021694,
+          "expected_diff": 0.020697941449274258,
+          "expected_ci95": [
+            0.013791074729446982,
+            0.028354078415723672
+          ],
+          "expected_lift_pct": 1.6283702276763785,
+          "species_only_km": 5.09682880952381,
+          "skill_aware_km": 5.14263880952381,
+          "species_only_unique_species": 8.983333333333333,
+          "skill_aware_unique_species": 8.926666666666666
+        },
+        "strong": {
+          "users": 300,
+          "species_only_realized_bits": 1.0568891594749332,
+          "skill_aware_realized_bits": 1.1205944765932845,
+          "realized_diff": 0.06370531711835123,
+          "realized_ci95": [
+            0.033967984360566514,
+            0.09595559761706454
+          ],
+          "realized_lift_pct": 6.027625181622668,
+          "passed_gate": true,
+          "species_only_expected_bits": 1.2414647066323055,
+          "skill_aware_expected_bits": 1.315833069524217,
+          "expected_diff": 0.07436836289191177,
+          "expected_ci95": [
+            0.06038554296816837,
+            0.09013321642149039
+          ],
+          "expected_lift_pct": 5.990372702068126,
+          "species_only_km": 5.09682880952381,
+          "skill_aware_km": 5.245812142857143,
+          "species_only_unique_species": 8.983333333333333,
+          "skill_aware_unique_species": 8.79
+        }
+      },
+      {
+        "year": 2022,
+        "moderate": {
+          "users": 299,
+          "species_only_realized_bits": 1.1216948295787779,
+          "skill_aware_realized_bits": 1.1524011856584704,
+          "realized_diff": 0.030706356079692257,
+          "realized_ci95": [
+            0.0027046278702469438,
+            0.06210175438855641
+          ],
+          "realized_lift_pct": 2.7374964446634027,
+          "passed_gate": true,
+          "species_only_expected_bits": 1.7857631595032142,
+          "skill_aware_expected_bits": 1.811552264318737,
+          "expected_diff": 0.025789104815522764,
+          "expected_ci95": [
+            0.01957490064760787,
+            0.03225982671703497
+          ],
+          "expected_lift_pct": 1.4441503442537753,
+          "species_only_km": 3.759877369007804,
+          "skill_aware_km": 3.857298773690078,
+          "species_only_unique_species": 9.729096989966555,
+          "skill_aware_unique_species": 9.709030100334449
+        },
+        "strong": {
+          "users": 299,
+          "species_only_realized_bits": 1.096895526030961,
+          "skill_aware_realized_bits": 1.1965419157806874,
+          "realized_diff": 0.09964638974972648,
+          "realized_ci95": [
+            0.05710287736580249,
+            0.14804451595947313
+          ],
+          "realized_lift_pct": 9.084401147143875,
+          "passed_gate": true,
+          "species_only_expected_bits": 1.7390116385271623,
+          "skill_aware_expected_bits": 1.8387080107069735,
+          "expected_diff": 0.0996963721798109,
+          "expected_ci95": [
+            0.08589175205875468,
+            0.11484530253646758
+          ],
+          "expected_lift_pct": 5.732933004648991,
+          "species_only_km": 3.759877369007804,
+          "skill_aware_km": 4.110981047937569,
+          "species_only_unique_species": 9.729096989966555,
+          "skill_aware_unique_species": 9.632107023411372
+        }
+      },
+      {
+        "year": 2023,
+        "moderate": {
+          "users": 300,
+          "species_only_realized_bits": 1.1722144490706115,
+          "skill_aware_realized_bits": 1.239198294490397,
+          "realized_diff": 0.06698384541978546,
+          "realized_ci95": [
+            0.029200361992411446,
+            0.10978410095297975
+          ],
+          "realized_lift_pct": 5.714299586811398,
+          "passed_gate": true,
+          "species_only_expected_bits": 1.4856639176671826,
+          "skill_aware_expected_bits": 1.517295938119829,
+          "expected_diff": 0.031632020452646306,
+          "expected_ci95": [
+            0.02599977518843198,
+            0.03793233602768653
+          ],
+          "expected_lift_pct": 2.1291504812417803,
+          "species_only_km": 3.5627730555555552,
+          "skill_aware_km": 3.669056388888889,
+          "species_only_unique_species": 9.56,
+          "skill_aware_unique_species": 9.533333333333333
+        },
+        "strong": {
+          "users": 300,
+          "species_only_realized_bits": 1.1466378106976443,
+          "skill_aware_realized_bits": 1.348916006935985,
+          "realized_diff": 0.20227819623834062,
+          "realized_ci95": [
+            0.1394024788810767,
+            0.27480306907183605
+          ],
+          "realized_lift_pct": 17.640984306567503,
+          "passed_gate": true,
+          "species_only_expected_bits": 1.456524302078742,
+          "skill_aware_expected_bits": 1.565915365741276,
+          "expected_diff": 0.10939106366253445,
+          "expected_ci95": [
+            0.0934837322394409,
+            0.12552986109380526
+          ],
+          "expected_lift_pct": 7.510418020929157,
+          "species_only_km": 3.5627730555555552,
+          "skill_aware_km": 3.9427530555555554,
+          "species_only_unique_species": 9.56,
+          "skill_aware_unique_species": 9.49
+        }
+      },
+      {
+        "year": 2024,
+        "moderate": {
+          "users": 300,
+          "species_only_realized_bits": 0.7712678221713836,
+          "skill_aware_realized_bits": 0.8163029619738935,
+          "realized_diff": 0.04503513980250976,
+          "realized_ci95": [
+            0.012672484061393553,
+            0.07583636419094926
+          ],
+          "realized_lift_pct": 5.839105237882269,
+          "passed_gate": true,
+          "species_only_expected_bits": 1.506645612252792,
+          "skill_aware_expected_bits": 1.5354373090892148,
+          "expected_diff": 0.028791696836422714,
+          "expected_ci95": [
+            0.021811920503852188,
+            0.03637721647908364
+          ],
+          "expected_lift_pct": 1.910980034208065,
+          "species_only_km": 4.046,
+          "skill_aware_km": 4.12375,
+          "species_only_unique_species": 9.35,
+          "skill_aware_unique_species": 9.276666666666667
+        },
+        "strong": {
+          "users": 300,
+          "species_only_realized_bits": 0.7467550719832533,
+          "skill_aware_realized_bits": 0.9333796568523595,
+          "realized_diff": 0.18662458486910627,
+          "realized_ci95": [
+            0.1261392427491614,
+            0.24810323428719022
+          ],
+          "realized_lift_pct": 24.99140506317063,
+          "passed_gate": true,
+          "species_only_expected_bits": 1.475225414407225,
+          "skill_aware_expected_bits": 1.5718878857932266,
+          "expected_diff": 0.09666247138600173,
+          "expected_ci95": [
+            0.08287414090279448,
+            0.11180525403999844
+          ],
+          "expected_lift_pct": 6.55238653306706,
+          "species_only_km": 4.046,
+          "skill_aware_km": 4.339496666666667,
+          "species_only_unique_species": 9.35,
+          "skill_aware_unique_species": 9.163333333333334
+        }
+      },
+      {
+        "year": 2025,
+        "moderate": {
+          "users": 300,
+          "species_only_realized_bits": 0.5755592341960115,
+          "skill_aware_realized_bits": 0.5791942170575438,
+          "realized_diff": 0.00363498286153239,
+          "realized_ci95": [
+            -0.024973194418016233,
+            0.030922616231918134
+          ],
+          "realized_lift_pct": 0.6315566922681786,
+          "passed_gate": false,
+          "species_only_expected_bits": 1.5289283189011624,
+          "skill_aware_expected_bits": 1.55116292447323,
+          "expected_diff": 0.022234605572067297,
+          "expected_ci95": [
+            0.01559770796947569,
+            0.02935290414841531
+          ],
+          "expected_lift_pct": 1.4542608242122994,
+          "species_only_km": 4.546686666666666,
+          "skill_aware_km": 4.612516666666666,
+          "species_only_unique_species": 8.756666666666666,
+          "skill_aware_unique_species": 8.746666666666666
+        },
+        "strong": {
+          "users": 300,
+          "species_only_realized_bits": 0.5456853942917739,
+          "skill_aware_realized_bits": 0.6168551338683076,
+          "realized_diff": 0.0711697395765337,
+          "realized_ci95": [
+            0.030616287819406066,
+            0.11971359896247723
+          ],
+          "realized_lift_pct": 13.042265803889151,
+          "passed_gate": true,
+          "species_only_expected_bits": 1.4827587725342035,
+          "skill_aware_expected_bits": 1.5636728597954674,
+          "expected_diff": 0.08091408726126419,
+          "expected_ci95": [
+            0.06566531056369306,
+            0.09690576708639502
+          ],
+          "expected_lift_pct": 5.456996023902985,
+          "species_only_km": 4.546686666666666,
+          "skill_aware_km": 4.771283333333334,
+          "species_only_unique_species": 8.756666666666666,
+          "skill_aware_unique_species": 8.69
+        }
+      },
+      {
+        "year": 2026,
+        "moderate": {
+          "users": 300,
+          "species_only_realized_bits": 0.5240283249285004,
+          "skill_aware_realized_bits": 0.5260792768764483,
+          "realized_diff": 0.0020509519479478566,
+          "realized_ci95": [
+            -0.015554860750433172,
+            0.019433598685690487
+          ],
+          "realized_lift_pct": 0.3913818872725426,
+          "passed_gate": false,
+          "species_only_expected_bits": 1.5855368632068072,
+          "skill_aware_expected_bits": 1.6184174673820755,
+          "expected_diff": 0.032880604175268516,
+          "expected_ci95": [
+            0.027814308719374348,
+            0.03837006837408721
+          ],
+          "expected_lift_pct": 2.07378364630175,
+          "species_only_km": 3.4114533333333332,
+          "skill_aware_km": 3.540216666666667,
+          "species_only_unique_species": 9.893333333333333,
+          "skill_aware_unique_species": 9.866666666666667
+        },
+        "strong": {
+          "users": 300,
+          "species_only_realized_bits": 0.5238516442130234,
+          "skill_aware_realized_bits": 0.5633897562764342,
+          "realized_diff": 0.03953811206341068,
+          "realized_ci95": [
+            0.01124296497662314,
+            0.07085805688896525
+          ],
+          "realized_lift_pct": 7.547578116855651,
+          "passed_gate": true,
+          "species_only_expected_bits": 1.5803467762480545,
+          "skill_aware_expected_bits": 1.6792155516530387,
+          "expected_diff": 0.09886877540498427,
+          "expected_ci95": [
+            0.08568026145129551,
+            0.1130206614459367
+          ],
+          "expected_lift_pct": 6.256144340656131,
+          "species_only_km": 3.4114533333333332,
+          "skill_aware_km": 3.8319433333333337,
+          "species_only_unique_species": 9.893333333333333,
+          "skill_aware_unique_species": 9.856666666666667
+        }
+      }
+    ]
+  }
+}

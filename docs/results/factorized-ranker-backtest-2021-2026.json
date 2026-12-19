@@ -1,0 +1,460 @@
+{
+  "years": [
+    2021,
+    2022,
+    2023,
+    2024,
+    2025,
+    2026
+  ],
+  "regions": {
+    "us-nj": [
+      {
+        "year": 2021,
+        "train_rows": 381,
+        "users": 276,
+        "voi": {
+          "bits_per_user": 1.3835924881233854,
+          "bits_per_visit": 0.4487326988508277,
+          "hit_rate": 0.14806110458284372,
+          "mean_distance_km": 3.3437427536231885,
+          "mean_effort": 23.422463768115943
+        },
+        "lambdarank_drop": {
+          "bits_per_user": 0.9415439807016663,
+          "bits_per_visit": 0.4912403377573912,
+          "hit_rate": 0.1947069943289225,
+          "mean_distance_km": 7.704619565217391,
+          "diff_vs_voi": -0.44204850742171914,
+          "ci95": [
+            -0.5830398079918536,
+            -0.30706037641041983
+          ],
+          "passed_gate": false
+        },
+        "factorized": {
+          "bits_per_user": 1.3432665055531379,
+          "bits_per_visit": 0.4461390559959881,
+          "hit_rate": 0.1444043321299639,
+          "mean_distance_km": 3.387126811594203,
+          "mean_effort": 21.527173913043477,
+          "diff_vs_voi": -0.04032598257024749,
+          "ci95": [
+            -0.0926742511106956,
+            0.013835019082632702
+          ],
+          "passed_gate": false
+        }
+      },
+      {
+        "year": 2022,
+        "train_rows": 319,
+        "users": 300,
+        "voi": {
+          "bits_per_user": 1.0267013912031957,
+          "bits_per_visit": 0.46952807524536394,
+          "hit_rate": 0.17835365853658536,
+          "mean_distance_km": 3.742795833333333,
+          "mean_effort": 20.08987962962963
+        },
+        "lambdarank_drop": {
+          "bits_per_user": 0.5878652283085338,
+          "bits_per_visit": 0.4690414055653196,
+          "hit_rate": 0.06914893617021277,
+          "mean_distance_km": 7.7635725,
+          "diff_vs_voi": -0.43883616289466204,
+          "ci95": [
+            -0.5511800283524794,
+            -0.33102745779733406
+          ],
+          "passed_gate": false
+        },
+        "factorized": {
+          "bits_per_user": 1.0226938566991237,
+          "bits_per_visit": 0.4756715612554064,
+          "hit_rate": 0.19534883720930232,
+          "mean_distance_km": 3.881249166666667,
+          "mean_effort": 21.438212962962965,
+          "diff_vs_voi": -0.004007534504072214,
+          "ci95": [
+            -0.06553456359240559,
+            0.05634424805599762
+          ],
+          "passed_gate": false
+        }
+      },
+      {
+        "year": 2023,
+        "train_rows": 252,
+        "users": 300,
+        "voi": {
+          "bits_per_user": 0.7887409528086052,
+          "bits_per_visit": 0.4065675014477346,
+          "hit_rate": 0.12199312714776632,
+          "mean_distance_km": 3.8968400000000005,
+          "mean_effort": 40.61399999999999
+        },
+        "lambdarank_drop": {
+          "bits_per_user": 0.46660711125176024,
+          "bits_per_visit": 0.41910818375906606,
+          "hit_rate": 0.05688622754491018,
+          "mean_distance_km": 9.13354,
+          "diff_vs_voi": -0.322133841556845,
+          "ci95": [
+            -0.4018185573032633,
+            -0.24832813173797044
+          ],
+          "passed_gate": false
+        },
+        "factorized": {
+          "bits_per_user": 0.7861620158471443,
+          "bits_per_visit": 0.40593563640988517,
+          "hit_rate": 0.11187607573149742,
+          "mean_distance_km": 4.1906099999999995,
+          "mean_effort": 41.46033333333333,
+          "diff_vs_voi": -0.002578936961460959,
+          "ci95": [
+            -0.038667922918151826,
+            0.035278783931600506
+          ],
+          "passed_gate": false
+        }
+      },
+      {
+        "year": 2024,
+        "train_rows": 293,
+        "users": 300,
+        "voi": {
+          "bits_per_user": 0.6921755866069316,
+          "bits_per_visit": 0.3239511325773471,
+          "hit_rate": 0.15132605304212168,
+          "mean_distance_km": 4.32469,
+          "mean_effort": 25.008333333333333
+        },
+        "lambdarank_drop": {
+          "bits_per_user": 0.26971924561689015,
+          "bits_per_visit": 0.38715681189027296,
+          "hit_rate": 0.2535885167464115,
+          "mean_distance_km": 9.10863,
+          "diff_vs_voi": -0.4224563409900414,
+          "ci95": [
+            -0.49678323042309136,
+            -0.34967572250276646
+          ],
+          "passed_gate": false
+        },
+        "factorized": {
+          "bits_per_user": 0.651748961902176,
+          "bits_per_visit": 0.3118416085656344,
+          "hit_rate": 0.13875598086124402,
+          "mean_distance_km": 4.286343333333334,
+          "mean_effort": 23.013333333333332,
+          "diff_vs_voi": -0.040426624704755644,
+          "ci95": [
+            -0.07497159482665866,
+            -0.005257097844086681
+          ],
+          "passed_gate": false
+        }
+      },
+      {
+        "year": 2025,
+        "train_rows": 283,
+        "users": 300,
+        "voi": {
+          "bits_per_user": 0.949832785690958,
+          "bits_per_visit": 0.41842853995196383,
+          "hit_rate": 0.14537444933920704,
+          "mean_distance_km": 3.6789466666666675,
+          "mean_effort": 26.262333333333334
+        },
+        "lambdarank_drop": {
+          "bits_per_user": 0.7861442517584477,
+          "bits_per_visit": 0.3530587956999017,
+          "hit_rate": 0.0374251497005988,
+          "mean_distance_km": 9.432883333333333,
+          "diff_vs_voi": -0.1636885339325102,
+          "ci95": [
+            -0.2796663612728841,
+            -0.05846220182354981
+          ],
+          "passed_gate": false
+        },
+        "factorized": {
+          "bits_per_user": 0.960409377283627,
+          "bits_per_visit": 0.4098475294240229,
+          "hit_rate": 0.1379800853485064,
+          "mean_distance_km": 3.641263333333333,
+          "mean_effort": 23.511,
+          "diff_vs_voi": 0.010576591592669096,
+          "ci95": [
+            -0.03187910601307307,
+            0.049615968905440996
+          ],
+          "passed_gate": false
+        }
+      },
+      {
+        "year": 2026,
+        "train_rows": 296,
+        "users": 300,
+        "voi": {
+          "bits_per_user": 0.8543821616167179,
+          "bits_per_visit": 0.41609520857957033,
+          "hit_rate": 0.1314935064935065,
+          "mean_distance_km": 3.9831899999999996,
+          "mean_effort": 19.930333333333333
+        },
+        "lambdarank_drop": {
+          "bits_per_user": 0.5812402121403842,
+          "bits_per_visit": 0.4141854243280648,
+          "hit_rate": 0.04513064133016627,
+          "mean_distance_km": 8.733923333333333,
+          "diff_vs_voi": -0.27314194947633347,
+          "ci95": [
+            -0.3730149613651746,
+            -0.17803894600796125
+          ],
+          "passed_gate": false
+        },
+        "factorized": {
+          "bits_per_user": 0.9465853257537347,
+          "bits_per_visit": 0.40859798233974154,
+          "hit_rate": 0.11510791366906475,
+          "mean_distance_km": 4.179196666666667,
+          "mean_effort": 25.098,
+          "diff_vs_voi": 0.09220316413701682,
+          "ci95": [
+            0.04195836270716671,
+            0.13947591033004572
+          ],
+          "passed_gate": true
+        }
+      }
+    ],
+    "us-ma": [
+      {
+        "year": 2021,
+        "train_rows": 388,
+        "users": 300,
+        "voi": {
+          "bits_per_user": 1.1357748200147884,
+          "bits_per_visit": 0.3675646666714526,
+          "hit_rate": 0.12944983818770225,
+          "mean_distance_km": 5.09682880952381,
+          "mean_effort": 25.502809523809525
+        },
+        "lambdarank_drop": {
+          "bits_per_user": 1.0694781087865937,
+          "bits_per_visit": 0.41830956015121007,
+          "hit_rate": 0.13559322033898305,
+          "mean_distance_km": 9.43438880952381,
+          "diff_vs_voi": -0.06629671122819472,
+          "ci95": [
+            -0.14950976663455698,
+            0.016418757274051933
+          ],
+          "passed_gate": false
+        },
+        "factorized": {
+          "bits_per_user": 1.120142143652529,
+          "bits_per_visit": 0.36566120032182664,
+          "hit_rate": 0.12840043525571274,
+          "mean_distance_km": 5.233665476190477,
+          "mean_effort": 26.97080952380952,
+          "diff_vs_voi": -0.015632676362259422,
+          "ci95": [
+            -0.06320342302201765,
+            0.031502014053300276
+          ],
+          "passed_gate": false
+        }
+      },
+      {
+        "year": 2022,
+        "train_rows": 403,
+        "users": 299,
+        "voi": {
+          "bits_per_user": 1.20166560665034,
+          "bits_per_visit": 0.44248524185769905,
+          "hit_rate": 0.14532019704433496,
+          "mean_distance_km": 3.759877369007804,
+          "mean_effort": 16.394760312151618
+        },
+        "lambdarank_drop": {
+          "bits_per_user": 1.43613738748153,
+          "bits_per_visit": 0.44823077124945454,
+          "hit_rate": 0.11586638830897704,
+          "mean_distance_km": 8.586579710144926,
+          "diff_vs_voi": 0.23447178083119,
+          "ci95": [
+            0.13157884937700373,
+            0.3381676178987651
+          ],
+          "passed_gate": true
+        },
+        "factorized": {
+          "bits_per_user": 1.1051145685752601,
+          "bits_per_visit": 0.4324990261832497,
+          "hit_rate": 0.13612565445026178,
+          "mean_distance_km": 3.887733556298773,
+          "mean_effort": 16.058639910813824,
+          "diff_vs_voi": -0.09655103807507989,
+          "ci95": [
+            -0.14157388995756623,
+            -0.052282375428798024
+          ],
+          "passed_gate": false
+        }
+      },
+      {
+        "year": 2023,
+        "train_rows": 331,
+        "users": 300,
+        "voi": {
+          "bits_per_user": 1.232497498488333,
+          "bits_per_visit": 0.38079222404376917,
+          "hit_rate": 0.14727085478887744,
+          "mean_distance_km": 3.5627730555555552,
+          "mean_effort": 59.85638888888888
+        },
+        "lambdarank_drop": {
+          "bits_per_user": 1.3665773002148274,
+          "bits_per_visit": 0.3919437763522449,
+          "hit_rate": 0.14244741873804972,
+          "mean_distance_km": 8.34189638888889,
+          "diff_vs_voi": 0.13407980172649436,
+          "ci95": [
+            0.02414730265646188,
+            0.23930802657560013
+          ],
+          "passed_gate": true
+        },
+        "factorized": {
+          "bits_per_user": 1.2123192689992224,
+          "bits_per_visit": 0.3792448182479319,
+          "hit_rate": 0.16371220020855057,
+          "mean_distance_km": 3.643256388888889,
+          "mean_effort": 54.48538888888889,
+          "diff_vs_voi": -0.02017822948911069,
+          "ci95": [
+            -0.0606612022819539,
+            0.02015046131177736
+          ],
+          "passed_gate": false
+        }
+      },
+      {
+        "year": 2024,
+        "train_rows": 400,
+        "users": 300,
+        "voi": {
+          "bits_per_user": 0.8144490965529058,
+          "bits_per_visit": 0.4141266592641894,
+          "hit_rate": 0.14745762711864407,
+          "mean_distance_km": 4.046,
+          "mean_effort": 70.89899999999999
+        },
+        "lambdarank_drop": {
+          "bits_per_user": 0.9212776148641736,
+          "bits_per_visit": 0.4765229042400898,
+          "hit_rate": 0.20862068965517241,
+          "mean_distance_km": 8.429806666666666,
+          "diff_vs_voi": 0.1068285183112678,
+          "ci95": [
+            0.01962930485929522,
+            0.2023715491697572
+          ],
+          "passed_gate": true
+        },
+        "factorized": {
+          "bits_per_user": 0.7523781500188843,
+          "bits_per_visit": 0.3911844800791426,
+          "hit_rate": 0.11438474870017332,
+          "mean_distance_km": 4.087116666666668,
+          "mean_effort": 68.17233333333334,
+          "diff_vs_voi": -0.062070946534021586,
+          "ci95": [
+            -0.10253349680804272,
+            -0.025102883737334863
+          ],
+          "passed_gate": false
+        }
+      },
+      {
+        "year": 2025,
+        "train_rows": 188,
+        "users": 300,
+        "voi": {
+          "bits_per_user": 0.6128504084293097,
+          "bits_per_visit": 0.40766102556273376,
+          "hit_rate": 0.07538802660753881,
+          "mean_distance_km": 4.546686666666666,
+          "mean_effort": 58.15133333333334
+        },
+        "lambdarank_drop": {
+          "bits_per_user": 0.5811697712497473,
+          "bits_per_visit": 0.4883779590334011,
+          "hit_rate": 0.12044817927170869,
+          "mean_distance_km": 10.298300000000001,
+          "diff_vs_voi": -0.03168063717956251,
+          "ci95": [
+            -0.10766373571141388,
+            0.05669238616625043
+          ],
+          "passed_gate": false
+        },
+        "factorized": {
+          "bits_per_user": 0.5767819521744761,
+          "bits_per_visit": 0.40334402249963364,
+          "hit_rate": 0.08158508158508158,
+          "mean_distance_km": 4.6551833333333335,
+          "mean_effort": 49.397,
+          "diff_vs_voi": -0.036068456254833625,
+          "ci95": [
+            -0.06031655729282181,
+            -0.011232369615227373
+          ],
+          "passed_gate": false
+        }
+      },
+      {
+        "year": 2026,
+        "train_rows": 125,
+        "users": 300,
+        "voi": {
+          "bits_per_user": 0.5474677621004325,
+          "bits_per_visit": 0.3633635589162163,
+          "hit_rate": 0.12389380530973451,
+          "mean_distance_km": 3.4114533333333332,
+          "mean_effort": 20.781
+        },
+        "lambdarank_drop": {
+          "bits_per_user": 0.32776977135795327,
+          "bits_per_visit": 0.3486912461254822,
+          "hit_rate": 0.04609929078014184,
+          "mean_distance_km": 9.184579999999999,
+          "diff_vs_voi": -0.21969799074247925,
+          "ci95": [
+            -0.2824467762065826,
+            -0.15411691479271697
+          ],
+          "passed_gate": false
+        },
+        "factorized": {
+          "bits_per_user": 0.5442929373564457,
+          "bits_per_visit": 0.3628619582376305,
+          "hit_rate": 0.12222222222222222,
+          "mean_distance_km": 3.41994,
+          "mean_effort": 23.611666666666668,
+          "diff_vs_voi": -0.003174824743986748,
+          "ci95": [
+            -0.027559974580777233,
+            0.023889599724461967
+          ],
+          "passed_gate": false
+        }
+      }
+    ]
+  }
+}

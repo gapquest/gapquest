@@ -6,6 +6,7 @@ from gapquest_ml.voi import (
     coordinated_info_gain,
     expected_info_gain,
     expected_value,
+    observer_detectability,
     posterior_after_miss,
 )
 
@@ -59,3 +60,14 @@ def test_certain_finder_ahead_leaves_nothing():
 def test_expected_value_scales_with_completion():
     assert expected_value(0.5, 0.7, 0.0) == 0.0
     assert math.isclose(expected_value(0.5, 0.7, 0.5), 0.5 * expected_info_gain(0.5, 0.7))
+
+
+def test_observer_detectability_logit_shift():
+    assert observer_detectability(0.5, 0.0) == pytest.approx(0.5)
+    assert observer_detectability(0.5, 1.0) > 0.5 > observer_detectability(0.5, -1.0)
+    # Symmetry around 0.5 in log-odds space
+    assert observer_detectability(0.5, 1.2) + observer_detectability(0.5, -1.2) == pytest.approx(
+        1.0
+    )
+    assert 0.01 <= observer_detectability(0.001, -10.0) <= 0.99
+    assert 0.01 <= observer_detectability(0.999, 10.0) <= 0.99
