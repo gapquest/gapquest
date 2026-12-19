@@ -20,6 +20,7 @@ All times are UTC.
 | Monthly GBIF download | 2nd of each month 12:00; by hand | [`gbif-download.yml`](../.github/workflows/gbif-download.yml) | Asks GBIF's download API for every record of each region (last 10 years), each download with its own DOI, and hands the records to the nightly refresh through the Actions cache ([data-sources.md](data-sources.md#gbif-monthly-download-production)). |
 | Deploy | Every push to `main`, except changes to docs and `.md` files only; by hand | [`deploy.yml`](../.github/workflows/deploy.yml) | Builds the one container (API + web app) and deploys it to Fly.io ([hosting.md](hosting.md)). |
 | CI | Every pull request and every push to `main` | [`ci.yml`](../.github/workflows/ci.yml) | Python lint and tests; migrations applied to a fresh Postgres, linted and tested; app lint, types, tests and web export. |
+| App build | By hand only | [`eas-build.yml`](../.github/workflows/eas-build.yml) | Starts an iOS or Android build on Expo's build service (EAS Build). Does nothing without the `EXPO_TOKEN` secret; never submits to a store ([app-release.md](app-release.md)). |
 | Failure alert | After any scheduled run of the three data workflows, and after any Deploy | [`scheduled-failure.yml`](../.github/workflows/scheduled-failure.yml) | Opens an issue when the run failed, or comments on the open one; closes it when a later run passes (section 3). |
 
 Things worth knowing:
@@ -317,6 +318,7 @@ Names only. Values are never written in the repo, in issues or in logs.
 | `MLFLOW_S3_ACCESS_KEY_ID`, `MLFLOW_S3_SECRET_ACCESS_KEY` | Secret | GitHub Actions secrets (a Supabase Storage S3 key) | MLflow model files |
 | `GBIF_USER`, `GBIF_PWD` | Secret | GitHub Actions secrets; optional local `.env` | Monthly GBIF download |
 | `FLY_API_TOKEN` | Secret | GitHub Actions secret (`fly tokens create deploy`) | Deploy |
+| `EXPO_TOKEN` | Secret | GitHub Actions secret (an Expo access token) | App build ([app-release.md](app-release.md)) |
 | `GITHUB_TOKEN` | Automatic | Made by GitHub for each run | Failure alert |
 | `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `EXPO_PUBLIC_INATURALIST_CLIENT_ID` | Public | GitHub Actions **variables**; `apps/mobile/.env` locally | Built into the web app; the Supabase URL also gives the MLflow storage address |
 | `GAPQUEST_DB_POOL_SIZE`, `PORT` | Setting | `fly.toml` `[env]` | The API |
@@ -342,6 +344,8 @@ prepare them (a pull request, a written plan), but only the owner does them:
 * Supabase settings: Auth, SMTP, email templates, plan upgrades.
 * Repository settings: branch protection, collaborators, enabling workflows after
   GitHub turned them off.
+* App releases: the Expo account, `eas init`, app signing, builds sent to
+  TestFlight or Google Play, and store listings ([app-release.md](app-release.md)).
 * Paid accounts (app stores, Supabase Pro), the iNaturalist application, and
   contact with partners or researchers.
 

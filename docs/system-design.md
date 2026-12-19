@@ -18,7 +18,7 @@ onboarding a maintainer): [maintenance.md](maintenance.md).
 |---|---|---|
 | Mobile + web app | **Expo + React Native + TypeScript**, Expo Router | One codebase for the App Store, Play Store and web |
 | Maps | **MapLibre** (native and web), OpenFreeMap tiles | Free and open source, no per-request fees |
-| App builds and releases | **EAS Build + EAS Submit**, EAS Update | Builds and publishes to both stores from the command line |
+| App builds and releases | **EAS Build + EAS Submit**, EAS Update | Builds and publishes to both stores from the command line ([release steps](app-release.md)) |
 | API | **Python 3.12 + FastAPI + Pydantic** | Same language as the ML code, auto-generated API docs |
 | Database | **Supabase Postgres + PostGIS** | Location queries ("quests within 25 km"), plus auth and storage in one service |
 | Vectors | **pgvector** (inside the same Postgres) | Taste embeddings without a separate vector database |

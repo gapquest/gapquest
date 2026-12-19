@@ -177,6 +177,7 @@ Interactive docs at `/docs` when the API is running.
 - [x] Second region, Massachusetts: the same tests, compared claim by claim with New Jersey ([results](docs/gap-scoring.md#second-region-massachusetts-20212026))
 - [x] Learned ranker (LightGBM LambdaRank, promotion gate, MLflow): trained on past records it does not beat the VOI formula (1 of 12 region-years), so the gate keeps VOI ([results](docs/gap-scoring.md#learned-ranker-vs-the-voi-formula-20212026))
 - [ ] Hosted: API and web app in one container on Fly.io, Supabase cloud, deploy on merge ([setup](docs/hosting.md))
+- [ ] iOS and Android releases: build setup and store answers ready, internal testing first ([steps](docs/app-release.md))
 - [ ] Learned ranker trained on app events from a pilot
 - [ ] AI helpers: similar-species image embeddings, pgvector matching, species-ID helper
 
@@ -190,7 +191,8 @@ and citation rules. Map tiles by [OpenFreeMap](https://openfreemap.org), © Open
 
 Issues and pull requests are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md).
 How the scheduled jobs and the hosted app are run and fixed:
-[docs/maintenance.md](docs/maintenance.md).
+[docs/maintenance.md](docs/maintenance.md). How the iOS and Android apps are
+built and released: [docs/app-release.md](docs/app-release.md).
 
 ## License
 
