@@ -60,7 +60,7 @@ jobs:
             echo "::error::apps/mobile/app.json has no extra.eas.projectId. The owner links the app once with 'eas init' (docs/app-release.md)."
             exit 1
           fi
-      - uses: expo/expo-github-action@v8
+      - uses: expo/expo-github-action@v9
         if: env.EXPO_TOKEN != ''
         with:
           eas-version: latest
